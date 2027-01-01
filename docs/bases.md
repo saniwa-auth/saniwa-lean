@@ -1,5 +1,7 @@
 # Bases of rules
 
+English | [日本語](ja/bases.md)
+
 ## What a basis is
 
 A basis records why a model behaves as it does. A basis has an ID, a title, and one or more items. An item refers to a requirement of a standard or to a design decision.
