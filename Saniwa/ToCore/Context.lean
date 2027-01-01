@@ -45,6 +45,9 @@ structure St where
   fresh : Nat := 0
   hookTy : Option Ty := none
   failedHandlers : List String := []
+  awaited : List String := []
+
+initialize awaitedCallId : InternalExceptionId ← registerInternalExceptionId `Saniwa.awaitedCall
 
 abbrev M := StateT St CommandElabM
 

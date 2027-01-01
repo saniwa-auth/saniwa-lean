@@ -5,7 +5,8 @@ namespace Saniwa.ToCore
 
 open Saniwa.Env
 
-def decl (d : Syntax) (failedHandlers : List String := []) : CommandElabM Core.Decl :=
+def decl (d : Syntax) (failedHandlers : List String := []) (awaited : List String := []) :
+    CommandElabM Core.Decl :=
   withRef d do
   let k := d.getKind
   let translate : M Core.Decl :=
@@ -24,6 +25,6 @@ def decl (d : Syntax) (failedHandlers : List String := []) : CommandElabM Core.D
     if let some (field, type) := unsupportedStateField env then
       let shown ← liftTermElabM (Meta.ppExpr type)
       throwError s!"the state field {field} has a type that is not supported: {shown}"
-  translate.run' { failedHandlers }
+  translate.run' { failedHandlers, awaited }
 
 end Saniwa.ToCore

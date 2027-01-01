@@ -92,8 +92,26 @@ def process (id : Nat) (s : Deps.Summary) : CommandElabM Unit := do
     if let some label := s.shape.label? then
       modifyLocal fun l => { l with failed := label :: l.failed }
 
+def trialError (s : Deps.Summary) (awaited : List String) : CommandElabM (Option Exception) := do
+  try
+    discard <| ToCore.decl s.decl (Deps.failedHandlers (← getLocal).failed) awaited
+    return none
+  catch e => return some e
+
+def findAsCtor (seen : Deps.Seen) (accept : Option Exception → Bool) :
+    CommandElabM (Option (Nat × Deps.Summary)) := do
+  let found ← ((← getLocal).queue.ctorWaits seen).findM? fun (_, s, awaited) =>
+    return accept (← trialError s awaited)
+  return found.map fun (id, s, _) => (id, s)
+
+def needsAwaitedCall : Option Exception → Bool
+  | some (.internal id _) => id == ToCore.awaitedCallId
+  | _ => false
+
 partial def drain : CommandElabM Unit := do
-  let some (id, s) := (← getLocal).queue.next (← Deps.observe) | return
+  let seen ← Deps.observe
+  let ready := (← getLocal).queue.next seen
+  let some (id, s) ← if ready.isSome then pure ready else findAsCtor seen Option.isNone | return
   process id s
   drain
 
@@ -138,9 +156,12 @@ def submit (id : Nat) (d : Syntax) : CommandElabM Unit := do
     drain
 
 partial def relax : CommandElabM Unit := do
-  let some (id, s, dropped) := (← getLocal).queue.relax (← Deps.observe) | return
-  modifyLocal fun l => { l with failed := dropped.map (·.label) ++ l.failed }
-  process id s
+  let seen ← Deps.observe
+  if let some (id, s) ← findAsCtor seen (!needsAwaitedCall ·) then process id s
+  else
+    let some (id, s, dropped) := (← getLocal).queue.relax seen | return
+    modifyLocal fun l => { l with failed := dropped.map (·.label) ++ l.failed }
+    process id s
   drain
   relax
 

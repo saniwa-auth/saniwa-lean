@@ -232,7 +232,9 @@ where
       | some d => pure (d.paramTys, d.sigTy, true, d.guarded)
       | none => match externOf env name with
         | some (ps, r) => pure (ps, r, false, false)
-        | none => throwErrorAt f s!"undefined rule or function: {name}"
+        | none =>
+          if (← get).awaited.contains name then throw (.internal awaitedCallId)
+          throwErrorAt f s!"undefined rule or function: {name}"
     unless params.length == args.size do
       complain f s!"{name} takes {params.length} arguments, but {args.size} are given"
     let mut outs : Array Core.Expr := #[]

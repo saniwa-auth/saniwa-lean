@@ -210,10 +210,14 @@ def needs (q : Queue) (seen : Seen) (s : Summary) : Array Need :=
     | .other => #[]
   s.calls ++ sealedNeeds ++ own
 
+private def comingCallee (q : Queue) (s : Summary) (key : Key) : Bool :=
+  q.unsettled.any fun shape => shape.provides.contains key &&
+    (s.decl.getKind == ``saniwaClaim || !(shape matches .transition ..))
+
 def blocking (q : Queue) (seen : Seen) (s : Summary) : Array Need :=
   (q.needs seen s).filter fun n =>
     !seen.has n.key &&
-      !(n.mayBeCtor && (s.shape.provides.contains n.key || !q.coming n.key) &&
+      !(n.mayBeCtor && (s.shape.provides.contains n.key || !q.comingCallee s n.key) &&
         seen.isCtor n.key.label) &&
       (n.key.wait == .untilDefined || q.coming n.key)
 
@@ -229,6 +233,14 @@ def relax (q : Queue) (seen : Seen) : Option (Nat × Summary × List Key) :=
     let missing := (q.blocking seen e.summary).toList.map (·.key)
     guard (!missing.isEmpty && missing.all (·.wait == .weak))
     return (id, e.summary, missing)
+
+def ctorWaits (q : Queue) (seen : Seen) : List (Nat × Summary × List String) :=
+  (List.range q.size).filterMap fun id => do
+    let e ← q.entries[id]?
+    guard (e.stage == .pending && !e.summary.shape.provides.isEmpty)
+    let missing := (q.blocking seen e.summary).toList
+    guard (!missing.isEmpty && missing.all fun n => n.mayBeCtor && seen.isCtor n.key.label)
+    return (id, e.summary, missing.map (·.key.label))
 
 end Queue
 
