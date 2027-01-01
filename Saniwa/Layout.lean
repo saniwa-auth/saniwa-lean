@@ -104,12 +104,13 @@ def checkDeclLayout (d : Syntax) : CommandElabM Unit := do
   else if k == ``saniwaInvariant then
     headerBelow (mkNullNode #[d[0], d[1], d[2]])
     block d[3] 2
-  else
+  else if k == ``saniwaAction || k == ``saniwaAttack then
     let at_ := if k == ``saniwaAttack then 1 else 0
     if !d[2 + at_].isNone then startsAt d[2 + at_] 2
     for b in d[3 + at_].getArgs do block b 2
     stmtBlock d[4 + at_].getArgs 2
     if k == ``saniwaAction && !d[5].isNone then block d[5] 2
     alignFields d
+  else logErrorAt d "internal error: this declaration has no layout rule"
 
 end Saniwa

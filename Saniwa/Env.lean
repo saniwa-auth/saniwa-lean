@@ -56,6 +56,13 @@ def fieldsOf (env : Environment) (n : String) : Option (List (String × Ty)) :=
 
 def stateFields (env : Environment) : List (String × Ty) := (fieldsOf env "World").getD []
 
+def unsupportedStateField (env : Environment) : Option (String × Lean.Expr) :=
+  if !isStructure env (modelName "World") then none else
+  (getStructureFields env (modelName "World")).toList.findSome? fun f => do
+    let info ← env.find? (modelName "World" ++ f)
+    let .forallE _ _ body _ := info.type | none
+    if (tyOfExpr body).isSome then none else some (f.toString (escape := false), body)
+
 def ctorsOf (env : Environment) (n : String) : Option (List (String × Option Ty)) := do
   if isStructure env (modelName n) then none
   let some (.inductInfo v) := env.find? (modelName n) | none
@@ -81,55 +88,54 @@ def envConstNames (env : Environment) : Array Name :=
     if [`Init, `Std, `Lean, `Lake].contains name.getRoot then found
     else found ++ data.constNames.filter (`Saniwa.Model).isPrefixOf
 
-def isCtorName (env : Environment) (n : String) : Bool :=
-  (envConstNames env).any fun c =>
-    (c matches .str _ _) && c.getString! == n && !(modelName "Outcome").isPrefixOf c &&
-      (env.find? c matches some (.ctorInfo _))
+private def ctorNamed (env : Environment) (c : Name) : Option String :=
+  match c with
+  | .str _ n =>
+    if (`Saniwa.Model).isPrefixOf c && !(modelName "Outcome").isPrefixOf c &&
+        (env.find? c matches some (.ctorInfo _)) then some n
+    else none
+  | _ => none
 
-def coreDecls (env : Environment) : List Core.Decl :=
-  (entryExt.getState env).filterMap fun
-    | .core d => some d
-    | _ => none
+initialize importedCtorsExt : EnvExtension (Option (Std.HashSet String)) ←
+  registerEnvExtension (pure none)
+
+private def importedCtors (env : Environment) : Std.HashSet String :=
+  match importedCtorsExt.getState env with
+  | some names => names
+  | none => .ofList ((envConstNames env).toList.filterMap (ctorNamed env))
+
+def cacheImportedCtors : CommandElabM Unit := do
+  let env ← getEnv
+  if (importedCtorsExt.getState env).isNone then
+    let names := importedCtors env
+    modifyEnv fun env => importedCtorsExt.setState env (some names)
+
+def isCtorName (env : Environment) (n : String) : Bool :=
+  (importedCtors env).contains n ||
+    env.constants.map₂.foldl (fun found c _ => found || ctorNamed env c == some n) false
+
+def coreDecls (env : Environment) : List Core.Decl := (registry env).decls.toList
 
 def register (d : Core.Decl) : CommandElabM Unit :=
   modifyEnv fun env => entryExt.addEntry env (.core d)
 
-def ruleOf (env : Environment) (n : String) : Option Core.RuleDecl :=
-  (coreDecls env).findSome? fun
-    | .rule d => if d.name == n then some d else none
-    | _ => none
+def ruleOf (env : Environment) (n : String) : Option Core.RuleDecl := (registry env).rules[n]?
 
 def transitionOf (env : Environment) (n : String) : Option Core.TransitionDecl :=
-  (coreDecls env).findSome? fun
-    | .transition d => if d.name == n then some d else none
-    | _ => none
+  (registry env).transitions[n]?
 
-structure EventInfo where
-  name : String
-  fields : List (String × Ty)
-  maker : String
-  deriving Inhabited
-
-def events (env : Environment) : List EventInfo :=
-  (coreDecls env).filterMap fun
-    | .event name fields maker => some ⟨name, fields, maker⟩
-    | _ => none
-
-def eventOf (env : Environment) (n : String) : Option EventInfo :=
-  (events env).find? (·.name == n)
+def eventOf (env : Environment) (n : String) : Option EventInfo := (registry env).events[n]?
 
 def eventsMadeBy (env : Environment) (rule : String) : List EventInfo :=
-  (events env).filter (·.maker == rule)
+  ((registry env).made.getD rule #[]).toList
 
-def historyEvents (env : Environment) : List String :=
-  ((coreDecls env).findSome? fun
-    | .history es => some es
-    | _ => none).getD []
+def historyEvents (env : Environment) : List String := (registry env).history
 
-def groupOf (env : Environment) (n : String) : Option (List String) :=
-  (coreDecls env).findSome? fun
-    | .group name vars => if name == n then some vars else none
-    | _ => none
+def handles (env : Environment) (event : String) : Bool := (registry env).handled.contains event
+
+def groupOf (env : Environment) (n : String) : Option (List String) := (registry env).groups[n]?
+
+def clashes (env : Environment) : List String := (registry env).clashes.toList
 
 def recordFields (env : Environment) (n : String) : Option (List (String × Ty)) :=
   ((eventOf env n).map (·.fields)) <|> fieldsOf env n

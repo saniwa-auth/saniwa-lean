@@ -12,13 +12,13 @@ syntax (priority := high) &"ok " sx:max : sx
 syntax (priority := high) &"error " ident : sx
 syntax saniwaMark := atomic("[" Saniwa.ruleId) "]"
 syntax saniwaRange := ident " in " sx
-syntax:10 "for " &"all " saniwaRange,+ " : " sx:10 : sx
+syntax:10 (name := sxForAll) "for " &"all " saniwaRange,+ " : " sx:10 : sx
 syntax:10 "if " sx:11 (saniwaMark)? " then " sx:11 " else " sx:11 : sx
-syntax:13 sx:13 " with " ident " : " sx:14 : sx
+syntax:13 (name := sxWith) sx:13 " with " rawIdent " : " sx:14 : sx
 syntax:25 sx:26 Saniwa.wordImplies sx:25 : sx
 syntax:35 sx:35 Saniwa.wordAnd sx:36 : sx
 syntax:40 (name := sxNot) (priority := high) &"not " sx:40 : sx
-syntax:45 sx:51 Saniwa.wordIs ident noWs "(" ident ")" " where " sx:45 : sx
+syntax:45 (name := sxIsSome) sx:51 Saniwa.wordIs ident noWs "(" ident ")" " where " sx:45 : sx
 syntax:45 sx:51 Saniwa.wordIs (&"error" <|> &"disabled") : sx
 syntax:50 sx:51 " = " sx:51 : sx
 syntax:50 sx:51 " < " sx:51 : sx
@@ -27,10 +27,10 @@ syntax:50 sx:51 Saniwa.wordNot "in " sx:51 : sx
 syntax:65 sx:65 " + " sx:66 : sx
 
 declare_syntax_cat saniwaTy (behavior := both)
-syntax ident : saniwaTy
-syntax (priority := high) &"Option " saniwaTy : saniwaTy
-syntax (priority := high) &"Set " ident : saniwaTy
-syntax (priority := high) &"Map " ident ident : saniwaTy
+syntax (name := tyNamed) ident : saniwaTy
+syntax (name := tyOption) (priority := high) &"Option " saniwaTy : saniwaTy
+syntax (name := tySet) (priority := high) &"Set " ident : saniwaTy
+syntax (name := tyMap) (priority := high) &"Map " ident ident : saniwaTy
 syntax saniwaBinder := "(" ident " : " saniwaTy ("where " sx)? ")"
 
 syntax saniwaElse := notFollowedBy(&"require" <|> &"ok") ident

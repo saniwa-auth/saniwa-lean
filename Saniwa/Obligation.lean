@@ -9,8 +9,9 @@ register_option saniwa.obligation : String := {
 namespace Saniwa
 
 def isSubjectDef (env : Environment) (n : Name) : Bool :=
-  (`Subject).isPrefixOf n && (env.find? n matches some (.defnInfo _)) && !n.isInternalDetail &&
-    !Meta.isMatcherCore env n && !n.getString!.startsWith "inst" && !env.isProjectionFn n
+  (`Subject).isPrefixOf n && (env.find? n matches some (.defnInfo _)) &&
+    (n.getPrefix == `Subject || !n.isInternalDetail) &&
+    !Meta.isMatcherCore env n && !Meta.isInstanceCore env n && !env.isProjectionFn n
 
 partial def subjectDefs (env : Environment) (todo : List Expr) (found : Array Name) : Array Name :=
   match todo with
@@ -42,6 +43,8 @@ syntax (name := obligation) "saniwa_obligation% " str : term
         | (simp_all [$[$ids:ident],*] <;> done)
         | grind [$[$ids:ident],*])
   let saved ← saveState
+  let earlier ← Core.getMessageLog
+  Core.resetMessageLog
   let proof ← tryCatchRuntimeEx
     (do
       let hole ← mkFreshExprSyntheticOpaqueMVar goal
@@ -51,9 +54,12 @@ syntax (name := obligation) "saniwa_obligation% " str : term
       else return none)
     (fun _ => return none)
   match proof with
-  | some p => return p
+  | some p =>
+    Core.setMessageLog (earlier ++ (← Core.getMessageLog))
+    return p
   | none =>
     saved.restore
+    Core.setMessageLog earlier
     throwError message
 
 end Saniwa

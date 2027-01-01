@@ -27,10 +27,16 @@ structure RawRule where
   name : String
   ids : Array Ident
   types : Array Term
+  publicTypes : Array Term
+  args : Array Term
   shape : Shape
   okEvent : Option String
   errTy : Option Term
   optionalOk : Bool
+
+private def tuple (parts : Array Term) : CommandElabM Term := do
+  if let #[only] := parts then return only
+  `(⟨$parts,*⟩)
 
 private def existsOver (ids : Array Ident) (types : Array Term) (body : Term) :
     CommandElabM Term := do
@@ -83,13 +89,13 @@ def sealEventWith (tyTerm : Ty → CommandElabM Term) (raw : RawRule) (event : S
 
 def wrapRule (raw : RawRule) (retTerm : Term) : CommandElabM Bool := do
   let rawFn := mkCIdent (.str (Env.subjectName raw.name) "raw")
-  let call ← `($rawFn $(raw.ids)*)
+  let call ← `($rawFn $(raw.args)*)
   let h ← unwritable `returned
   let d ← unwritable `data
   let e ← unwritable `failure
   let proof (extra : Array Term) : CommandElabM Term := do
-    let parts : Array Term := raw.ids.map (fun i => ⟨i.raw⟩) ++ extra
-    `(⟨$d, ⟨$parts,*⟩⟩)
+    let made ← tuple (raw.args ++ extra)
+    `(⟨$d, $made⟩)
   let okValue ← if raw.okEvent.isSome then proof #[⟨h.raw⟩] else pure ⟨d.raw⟩
   let done : Term ← if raw.optionalOk then `(some $d) else pure ⟨d.raw⟩
   let wrapped : Term ← if raw.optionalOk then `(some $okValue) else pure okValue
@@ -97,8 +103,8 @@ def wrapRule (raw : RawRule) (retTerm : Term) : CommandElabM Bool := do
     `(Lean.Parser.Term.matchAltExpr| | $pattern:term => $value)
   let body ← match raw.shape with
     | .direct => do
-      let parts : Array Term := raw.ids.map (fun i => ⟨i.raw⟩) ++ #[← `(rfl)]
-      `(⟨$call, ⟨$parts,*⟩⟩)
+      let made ← tuple (raw.args ++ #[← `(rfl)])
+      `(⟨$call, $made⟩)
     | .option => `(match $h:ident : $call:term with
         | some $d => some $okValue
         | none => none)
@@ -119,7 +125,7 @@ def wrapRule (raw : RawRule) (retTerm : Term) : CommandElabM Bool := do
       `(match $h:ident : $call:term with $alts:matchAlt*)
   let full := Env.subjectName raw.name
   let ids := raw.ids
-  let types := raw.types
+  let types := raw.publicTypes
   let cmd ← `(command| def $(publicIdent full):ident $[($ids : $types)]* : $retTerm :=
       $body)
   elabGenerated full cmd
@@ -145,11 +151,12 @@ def givesLemma (raw : RawRule) : CommandElabM Unit := do
     | .except => `(Except.ok $doneData)
     | .outcome .. => `($(mkCIdent ``Saniwa.Model.Outcome.ok) $doneData)
   let ids := raw.ids
-  let types := raw.types
+  let types := raw.publicTypes
+  let args := raw.args
   let lemmaName := publicIdent (.str full "gives")
   elabCommand (← `(command| @[grind →] theorem $lemmaName:ident
       $[($ids : $types)]* ($value:ident : _) :
-      $fn $ids* = $returned → $rawFn $ids* = $data := by
+      $fn $ids* = $returned → $rawFn $args* = $data := by
         unfold $fn:ident
         split <;> intro h <;> cases h <;> assumption))
 

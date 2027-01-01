@@ -1,0 +1,307 @@
+import Saniwa.ToCore.Context
+open Lean Elab Command
+
+namespace Saniwa.ToCore
+
+open Saniwa.Env
+
+def trName (ctx : Ctx) (want : Option Ty) (x : Ident) : M Core.Expr := do
+  let env ← getEnv
+  let parts := x.getId.components.map (·.toString (escape := false))
+  let head :: rest := parts | throwErrorAt x "missing name"
+  if let some start := lookupName env ctx x head then
+    let mut e := start
+    for f in rest do
+      let found : Option Ty := match e.ty with
+        | .named n => (recordFields env n).bind (fieldTy · f)
+        | _ => none
+      match found with
+      | some ty => e := .field { ty, ref := x } e f
+      | none =>
+        complain x s!"{Core.showTy e.ty} has no field {f}"
+        e := .raw { ty := e.ty, ref := x } f (some e)
+    expect x want e.ty
+    return e
+  if rest.isEmpty then
+    match constantOf env want head with
+    | some (.ctor n payload) =>
+      if payload.isSome then complain x s!"{head} needs a value. Write {head}(...)"
+      return .ctor { ty := .named n, ref := x } n head none
+    | some (.bool value) =>
+      expect x want .bool
+      return .bool { ty := .bool, ref := x } value
+    | some .nothing =>
+      let some (.option i) := want | throwErrorAt x "cannot determine the type of None"
+      return .none { ty := .option i, ref := x }
+    | some (.extern t) =>
+      expect x want t
+      return .extern { ty := t, ref := x } head #[]
+    | none => pure ()
+  match want with
+  | some (.named n) =>
+    if (ctorsOf env n).isSome then complain x s!"{n} has no value {head}"
+    else complain x s!"undefined name: {x.getId}"
+  | _ => complain x s!"undefined name: {x.getId}"
+  return .raw { ty := want.getD .bool, ref := x } head none
+
+def trFailure (errTy : Ty) (v : Ident) : M Core.Expr := do
+  let env ← getEnv
+  let .named n := errTy | throwErrorAt v "the failure type must be an enumerated type"
+  let cs := (ctorsOf env n).getD []
+  let name := nameOf v
+  match cs.find? (·.1 == name) with
+  | some (_, none) => return .ctor { ty := errTy, ref := v } n name none
+  | _ =>
+    complain v
+      s!"{n} has no failure value {name}. The allowed values are {", ".intercalate (cs.map (·.1))}"
+    return .raw { ty := errTy, ref := mkIdent (modelName n ++ Name.mkSimple name) } name none
+
+partial def tr (ctx : Ctx) (want : Option Ty) (stx : TSyntax `sx) : M Core.Expr :=
+  withRef stx do
+  let env ← getEnv
+  match stx with
+  | `(sx| ($e)) => return (← tr ctx want e).parenthesized stx
+  | `(sx| $f:ident($as,*)) => trCall f as.getElems
+  | `(sx| $m:ident[$k]) =>
+    let m ← trName ctx none m
+    let .map kt vt := m.ty
+      | throwErrorAt stx s!"\"[...]\" applies to a Map, but this expression is {Core.showTy m.ty}"
+    let k ← tr ctx (some kt) k
+    expect stx want vt
+    return .mapGet { ty := vt, ref := stx } m k
+  | `(sx| $x:ident) => trName ctx want x
+  | `(sx| not $a) =>
+    let a ← tr ctx (some .bool) a
+    expect stx want .bool
+    return .not { ty := .bool, ref := stx } a
+  | `(sx| $a and $b) =>
+    let (a, b) ← boolOperands a b
+    return .and { ty := .bool, ref := stx } a b
+  | `(sx| $a implies $b) =>
+    let (a, b) ← boolOperands a b
+    return .implies { ty := .bool, ref := stx } a b
+  | `(sx| $a = $b) =>
+    let a ← tr ctx none a
+    let b ← tr ctx (some a.ty) b
+    expect stx want .bool
+    return .eq { ty := .bool, ref := stx } a b
+  | `(sx| $a < $b) =>
+    let a ← tr ctx (some .int) a
+    let b ← tr ctx (some .int) b
+    expect stx want .bool
+    return .lt { ty := .bool, ref := stx } a b
+  | `(sx| $a in $s) => membership a s false
+  | `(sx| $a not in $s) => membership a s true
+  | `(sx| $a + $b) =>
+    let a ← tr ctx (some .int) a
+    let b ← tr ctx none b
+    let isDuration := b.ty == .named "Duration"
+    unless isDuration do expect stx.raw[2] (some .int) b.ty
+    expect stx want .int
+    return .add { ty := .int, ref := stx } a b isDuration
+  | `(sx| $a is $c:ident($v:ident) where $body) =>
+    unless c.getId == `Some do complain c "write Some(name) after \"is\""
+    let a ← tr ctx none a
+    let inner ← match a.ty with
+      | .option i => pure i
+      | t =>
+        complain stx.raw[0]
+          s!"\"is Some(...)\" applies to an Option value, but this expression is {Core.showTy t}"
+        pure t
+    let bound ← newBinder ctx.caps v (nameOf v) inner
+    let body ← tr (ctx.bind bound) (some .bool) body
+    expect stx want .bool
+    return .isSome { ty := .bool, ref := stx } a bound body
+  | `(sx| ok $v) =>
+    let some (.result o e) := want | throwErrorAt stx "\"ok\" is not allowed here"
+    let v ← tr ctx (some o) v
+    return .ok { ty := .result o e, ref := stx } v
+  | `(sx| error $v:ident) =>
+    let some (.result o e) := want | throwErrorAt stx "\"error\" is not allowed here"
+    let f ← trFailure e v
+    return .error { ty := .result o e, ref := stx } f
+  | _ =>
+    let raw := stx.raw
+    if raw.getKind == ``sxProj then trProj raw
+    else if raw.getKind == ``sxWith then trWith raw
+    else if raw.getNumArgs == 4 && atomText raw[1] == "{" then trRecord raw
+    else if raw.getKind == ``sxForAll then
+      expect raw want .bool
+      trForAll ctx raw raw[2].getSepArgs.toList raw[4]
+    else if atomText raw[0] == "if" then trIf raw
+    else throwErrorAt stx "this form of expression is not allowed here"
+where
+  boolOperands (a b : TSyntax `sx) : M (Core.Expr × Core.Expr) := do
+    let a ← tr ctx (some .bool) a
+    let b ← tr ctx (some .bool) b
+    expect stx want .bool
+    return (a, b)
+  membership (a s : TSyntax `sx) (negated : Bool) : M Core.Expr := do
+    let s ← tr ctx none s
+    let (elem, set) ← match s.ty with
+      | .set e => pure (e, s)
+      | .map k _ => pure (k, Core.Expr.mapKeys { ty := .set k, ref := stx } s)
+      | t => throwError
+          "the right side of \"in\" must be a Set or a Map, but this expression is {Core.showTy t}"
+    let a ← tr ctx (some elem) a
+    expect stx want .bool
+    let found := Core.Expr.contains { ty := .bool, ref := stx } set a
+    if negated then return .not { ty := .bool, ref := stx } found
+    return found
+  trProj (raw : Syntax) : M Core.Expr := do
+    let env ← getEnv
+    let target ← tr ctx none ⟨raw[0]⟩
+    let f := nameOf raw[2]
+    let found : Option Ty := match target.ty with
+      | .named n => (recordFields env n).bind (fieldTy · f)
+      | _ => none
+    let some ft := found | throwErrorAt raw[2] s!"{Core.showTy target.ty} has no field {f}"
+    expect raw want ft
+    return .field { ty := ft, ref := raw } target f
+  trWith (raw : Syntax) : M Core.Expr := do
+    let env ← getEnv
+    let t ← tr ctx want ⟨raw[0]⟩
+    let .named n := t.ty | throwErrorAt raw[0] "\"with\" applies to a record value"
+    if (eventOf env n).isSome then
+      throwErrorAt raw[0] s!"{n} is an event that already happened, so it cannot be modified"
+    let f := raw[2]
+    let fname := nameOf f
+    let fty := fieldTy ((fieldsOf env n).getD []) fname
+    if fty.isNone then complain f s!"{n} has no field {fname}"
+    let v ← tr ctx fty ⟨raw[4]⟩
+    return .update { ty := t.ty, ref := raw } t fname f v
+  trForAll (ctx : Ctx) (whole : Syntax) (ranges : List Syntax) (body : Syntax) : M Core.Expr := do
+    match ranges with
+    | [] => tr ctx (some .bool) ⟨body⟩
+    | r :: rest =>
+      let s ← tr ctx none ⟨r[2]⟩
+      let .set elem := s.ty
+        | throwErrorAt r[2]
+            s!"the range of \"for all\" must be a Set, but this expression is {Core.showTy s.ty}"
+      let bound ← newBinder ctx.caps r[0] (nameOf r[0]) elem
+      let inner ← trForAll (ctx.bind bound) whole rest body
+      return .forAll { ty := .bool, ref := whole } bound s inner
+  trIf (raw : Syntax) : M Core.Expr := do
+    let c ← tr ctx (some .bool) ⟨raw[1]⟩
+    let a ← tr ctx want ⟨raw[4]⟩
+    let b ← tr ctx (some a.ty) ⟨raw[6]⟩
+    return .ite { ty := a.ty, ref := raw } c (markOf raw[2]) a b
+  trCall (f : Ident) (args : Array (TSyntax `sx)) : M Core.Expr := do
+    let env ← getEnv
+    let name := nameOf f
+    let info (ty : Ty) : Core.Info := { ty, ref := stx }
+    let arity (n : Nat) : M Unit := do
+      unless args.size == n do
+        throwErrorAt f s!"{name} takes {n} arguments, but {args.size} are given"
+    if name == "Some" then
+      arity 1
+      let inner := match want with | some (.option i) => some i | _ => none
+      let a ← tr ctx inner args[0]!
+      expect f want (.option a.ty)
+      return .some (info (.option a.ty)) a
+    if name == "keys" then
+      arity 1
+      let m ← tr ctx none args[0]!
+      let .map k _ := m.ty
+        | throwErrorAt f s!"keys applies to a Map, but this expression is {Core.showTy m.ty}"
+      expect f want (.set k)
+      return .mapKeys (info (.set k)) m
+    if name == "happened" then
+      arity 1
+      let event := args[0]!.raw[0].getId.toString (escape := false)
+      unless ctx.caps.happened.contains event do
+        throwErrorAt f
+          s!"\"happened\" is used only inside an invariant, on an event listed in history: {event}"
+      expect f want (.set (.named event))
+      return .happened (info (.set (.named event))) event
+    if name == "put" then
+      arity 3
+      let m ← tr ctx want args[0]!
+      let .map kt vt := m.ty
+        | throwErrorAt f s!"put applies to a Map, but this expression is {Core.showTy m.ty}"
+      let k ← tr ctx (some kt) args[1]!
+      let v ← tr ctx (some vt) args[2]!
+      return .mapPut (info m.ty) m k v
+    if let some (.named n) := want then
+      if let some cs := ctorsOf env n then
+        if let some (_, some payload) := cs.find? (·.1 == name) then
+          arity 1
+          let a ← tr ctx (some payload) args[0]!
+          return .ctor (info (.named n)) n name (some a)
+    let (params, ret, isRule, guarded) ← match ruleOf env name with
+      | some d => pure (d.paramTys, d.sigTy, true, d.guarded)
+      | none => match externOf env name with
+        | some (ps, r) => pure (ps, r, false, false)
+        | none =>
+          if (← get).awaited.contains name then throw (.internal awaitedCallId)
+          throwErrorAt f s!"undefined rule or function: {name}"
+    unless params.length == args.size do
+      complain f s!"{name} takes {params.length} arguments, but {args.size} are given"
+    let mut outs : Array Core.Expr := #[]
+    for h : i in [0:args.size] do
+      outs := outs.push (← tr ctx params[i]? args[i]!)
+    expect f want ret
+    if guarded && !ctx.caps.guardedCalls then
+      throwErrorAt f
+        s!"{name} has conditions on its parameters, so it cannot yet be called inside an action, an invariant, or a claim"
+    if isRule then return .call (info ret) name outs
+    return .extern (info ret) name outs
+  trRecord (raw : Syntax) : M Core.Expr := do
+    let env ← getEnv
+    let head : Ident := ⟨raw[0]⟩
+    let name := nameOf head
+    if let some e := eventOf env name then
+      unless ctx.caps.makes == some e.maker do
+        throwErrorAt head
+          s!"only {e.maker} can create {name}. Take the result of {e.maker} and pass it in"
+    let some fields := recordFields env name
+      | throwErrorAt head s!"undefined record type: {name}"
+    expect head want (.named name)
+    let mut seen : List String := []
+    let mut values : Array (String × Syntax × Core.Expr) := #[]
+    for fs in raw[2].getArgs do
+      let fid : Ident := ⟨fs[0]⟩
+      let fname := nameOf fid
+      let fty := fieldTy fields fname
+      if fty.isNone then complain fid s!"{name} has no field {fname}"
+      if seen.contains fname then complain fid s!"duplicate field {fname}"
+      let v ← tr ctx fty ⟨fs[2]⟩
+      seen := fname :: seen
+      values := values.push (fname, fid.raw, v)
+    let missing := (fields.map (·.1)).filter (!seen.contains ·)
+    unless missing.isEmpty do
+      complain head s!"{name} is missing fields: {", ".intercalate missing}"
+    return .record { ty := .named name, ref := raw } name values
+
+def tyOfName (i : Syntax) : M Ty := do
+  let env ← getEnv
+  match nameOf i with
+  | "Int" => return .int
+  | "Bool" => return .bool
+  | n =>
+    if (recordFields env n).isSome || (ctorsOf env n).isSome then return .named n
+    throwErrorAt i s!"undefined type: {n}"
+
+partial def tyOf (stx : Syntax) : M Ty := do
+  match atomText stx[0] with
+  | "Option" => return .option (← tyOf stx[1])
+  | "Set" => return .set (← tyOfName stx[1])
+  | "Map" => return .map (← tyOfName stx[1]) (← tyOfName stx[2])
+  | _ => tyOfName stx[0]
+
+partial def guardProp (ctx : Ctx) (stx : TSyntax `sx) : M Core.Prop' := withRef stx do
+  match stx with
+  | `(sx| ($e)) => guardProp ctx e
+  | `(sx| not $a) => return .not stx (← guardProp ctx a)
+  | `(sx| $a and $b) => return .and stx (← guardProp ctx a) (← guardProp ctx b)
+  | `(sx| $a = $b) =>
+    let a ← tr ctx none a
+    let b ← tr ctx (some a.ty) b
+    return .eq stx a b
+  | `(sx| $a < $b) =>
+    let a ← tr ctx (some .int) a
+    let b ← tr ctx (some .int) b
+    return .lt stx a b
+  | _ => return .holds stx (← tr ctx (some .bool) stx)
+
+end Saniwa.ToCore
