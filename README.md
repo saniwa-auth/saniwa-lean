@@ -12,7 +12,7 @@ The language is under development and its syntax can change. The repository does
 
 Available now:
 
-- Declaring rules, state transitions, actions, events, invariants and claims
+- Declaring types, constants, state, rules, state transitions, actions, events, invariants and claims
 - Declaring source documents, requirements and design decisions, and linking rules to them
 - Generating Lean definitions from a model
 - Checking which claims have a proof
@@ -49,6 +49,7 @@ lake test
 ## Documentation
 
 - [Specification language](docs/language.md): declarations, and the checks on a model
+- [Vocabulary declarations](docs/vocabulary.md): types, fixed values and state
 - [Bases of rules](docs/bases.md): where to write a basis, and what `require` accepts
 - [Intermediate representation](docs/ir.md): the JSON format for models, still unfinished
 - [Limitations](docs/limitations.md): what the language and the checks do not cover

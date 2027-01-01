@@ -6,13 +6,16 @@ This page describes what you can declare in a saniwa-lean model and how the lang
 
 ## Parts of a model
 
-A model builds on definitions written in ordinary Lean.
+A model can also use definitions written in ordinary Lean.
 
-- Types, state and external functions: you define them in ordinary Lean. [Limitations](limitations.md) explains how.
+- Types and state: you can declare them in the syntax of saniwa-lean. A model can also use types written in ordinary Lean.
+- External functions: you define them in ordinary Lean. [Limitations](limitations.md) explains how.
 - Declarations: you write them in the syntax of saniwa-lean.
 - Proofs: you write them as Lean theorems.
 
 ## Declarations
+
+A model can declare types and `state` as well as `const` and `choices`. [Vocabulary declarations](vocabulary.md) explains them.
 
 ### Behavior
 
@@ -85,10 +88,11 @@ Declarations write their conditions and values as expressions.
 - Quantifiers: `for all x in s: ...` is true when the condition holds for every member of the set `s`. `for some x in s: ...` is true when it holds for at least one member.
 - Durations: `Duration(600)` is a duration of 600 seconds, and it takes only a number written in digits. `seconds(d)` gives the seconds of a duration as a whole number.
 - Sets and maps: `{a, b}` is a set, and `{k => v}` is a map. `{}` is an empty set or an empty map, as the type at that position requires. A duplicate key in a map is an error only when both keys are written the same way, ignoring parentheses and marks. Otherwise the later value is used.
+- String literals: `"staff"` is a value of an `identifier` type or a `text` type. [Vocabulary declarations](vocabulary.md#string-literals) explains them.
 - Case tests: `e is Lent(x) where c` is true when `e` is `Lent` and the condition `c` holds for its value `x`. Use `is Some(x) where` for an `Option`.
 - Success and failure: `match` splits a value into `ok(x)` and `error(e)`. Such a value is the result of a rule with `or`, or of an external function that returns `Except`. Instead of `error(e)`, you can list every case of the failure type, but you cannot mix the two forms. In a `transition` or an `action`, write `ok x =>` and `error e =>`.
 
-`Duration`, `seconds`, `Some`, `keys`, `put` and `happened` are provided names. A declaration cannot use them as its name.
+`Duration`, `seconds`, `Some`, `keys`, `put` and `happened` are provided names. A declaration cannot use them as its name, except that a `duration` type must be named `Duration`. A case of an `enum` or a `union` can also have one of these names.
 
 The following rules are from `Tests/Models/Expressions.lean`.
 
@@ -156,7 +160,12 @@ A file that imports `Saniwa.Syntax` can contain declarations. The same file can 
 
 ### Order of declarations
 
-A declaration can call a rule that is declared later. `load_model` processes source declarations first, so their order in the file does not matter. When you write directly in a Lean file, put a source declaration before the declarations that refer to it.
+You can write declarations in any order with the exceptions below. A declaration can call a rule that is declared later.
+
+`load_model` reads the whole file first, so the order in a model file does not matter. A Lean file that contains declarations is read from top to bottom. This also applies when you open a model file in an editor. In this case, follow these rules.
+
+- Put a source declaration before the declarations that refer to it.
+- Declare a constant or a state variable before any claim that passes it to a call or uses it as a key of a state map. Otherwise saniwa-lean reports an error at the later declaration. [Vocabulary declarations](vocabulary.md#claims) explains this case.
 
 ## Checks on a model
 
@@ -182,6 +191,7 @@ Each of the following is an error.
 - An ID in brackets has no `basis`.
 - A `basis` is declared, but no ID in brackets refers to it.
 - A `require` step of a rule has no basis at all.
+- A `const`, a `duration` type or a `text` type with a condition has no basis.
 - A `basis` names an unknown requirement or design decision ID.
 
 One basis anywhere in a `require` step is enough. [Bases of rules](bases.md) explains where to write an ID and what counts as a basis.
@@ -204,7 +214,7 @@ A wrong name or type is an error. A `match` must cover every case. One path cann
 
 ## Generated Lean definitions
 
-The names of declarations become names in the `Subject` namespace. For example, `rule lend` becomes `Subject.lend`.
+The names of most declarations become names in the `Subject` namespace. For example, `rule lend` becomes `Subject.lend`.
 
 - `rule`: a function. A `where` condition becomes a proof parameter.
 - `event`: a record type. saniwa-lean also generates a type that holds only the fields, such as `Subject.BookLent.Data`.
@@ -214,6 +224,12 @@ The names of declarations become names in the `Subject` namespace. For example, 
 - `history`: the structure `Subject.History`.
 - `on`: a function that updates the state, such as `Subject.BookLent.apply`.
 - `group`, `basis` and source declarations: no definition.
+
+The following declarations generate definitions in the `Saniwa.Model` namespace.
+
+- Type declarations: a Lean type with the same name. A `text` type also gets the function `wellFormed`.
+- `const` and `choices`: a definition.
+- `state`: the type `World` and the initial state `World.initial`.
 
 `Saniwa/Lemmas.lean` has lemmas about the sets, maps and durations in the generated definitions. Use them with `import Saniwa.Lemmas`.
 

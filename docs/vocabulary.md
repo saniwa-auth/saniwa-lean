@@ -1,10 +1,12 @@
 # Vocabulary declarations
 
+English | [日本語](ja/vocabulary.md)
+
 This page explains how a model declares its types, fixed values, and state.
 
 ## Overview
 
-The rules, transitions, actions, invariants, and claims of a model use the names that the model declares. You can write the declarations in any order. [Claims](#claims) describes the one exception.
+The rules, transitions, actions, invariants, and claims of a model use the names that the model declares. You can write these declarations in any order. [Claims](#claims) describes the one exception. Source declarations have their own rule, which [Specification language](language.md#order-of-declarations) describes.
 
 A model can also use types and values that are written in Lean. Declared names and handwritten names share the `Saniwa.Model` namespace. You therefore cannot declare a name that already exists.
 
@@ -156,9 +158,9 @@ Three types need more explanation.
 
 ## Claims
 
-A name that a claim passes to a rule or a transition can be a variable of the claim. For example, `copy` is a variable in `isAvailable(copy)` unless the model declares a constant or a state variable called `copy`.
+A name can be a variable of a claim when the claim passes it to a rule, a transition or an external function, or uses it as a key of a state map. For example, `copy` is a variable in `isAvailable(copy)` unless the model declares a constant or a state variable called `copy`.
 
-`load_model` reads the whole file first, so the order does not matter. A Lean file that contains declarations is read from top to bottom. This also applies when you open a model file in an editor. Declare a constant or a state variable before any claim that passes it to a rule or a transition. Otherwise Saniwa reports an error at the later declaration.
+`load_model` reads the whole file first, so the order does not matter. A Lean file that contains declarations is read from top to bottom. This also applies when you open a model file in an editor. Declare a constant or a state variable before any claim that uses it in one of these places. Otherwise saniwa-lean reports an error at the later declaration.
 
 ## Bases
 
@@ -179,6 +181,6 @@ A basis is optional for `identifier`, `enum`, `union`, `record`, `choices`, and 
 
 ## Intermediate representation
 
-The command `#saniwa_ir` writes the [intermediate representation](ir.md). The output does not yet include declared types, constants, choices, or state. The command lists the declarations that it leaves out.
+The command `#saniwa_ir` writes the [intermediate representation](ir.md). The output does not yet include declared types, constants, choices, or state. The command prints a list of the types, constants, choices and state that it leaves out.
 
 The command fails when a rule, an action, or an invariant uses a constant, a set of choices, a string, or a map written as `{...}`. The output cannot express these values yet.
