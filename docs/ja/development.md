@@ -14,6 +14,7 @@
   - `Emit.lean`・`Emit/`・`Events.lean`・`Obligation.lean`: Lean の定義の生成と引数の条件の証明
   - `Prelude.lean`・`Outcome.lean`・`Lemmas.lean`: 生成した定義が使う型と証明用の補題
   - `Ir.lean`: `#saniwa_ir` の出力
+  - `SourceCheck.lean`: `#saniwa_model` より前にある構文エラーの検出
   - `Ir/`: `saniwa.ir` 形式の型定義・JSON の読み書き・参照と日付と文字列の値の検査。`#saniwa_model` のための変換も含みます
 - `Saniwa.lean`: ライブラリの最上位モジュール
 - `Tests.lean`・`Tests/`: テスト。テストが読み込むモデルは `Tests/Models/` にあります

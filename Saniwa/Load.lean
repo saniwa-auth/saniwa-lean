@@ -119,9 +119,9 @@ private def declarations (ictx : InputContext) (pos : String.Pos.Raw) : CommandE
         errorAt ictx start
           s!"a subject file may contain only {", ".intercalate headWords}. \"{first}\" is not allowed"
 
-elab "load_model " path:str : command => do
+private def loadModel (path : String) : CommandElabM Unit := do
   let here : System.FilePath := ← getFileName
-  let file := ((here.parent.getD ".") / path.getString).toString
+  let file := ((here.parent.getD ".") / path).toString
   let input ← IO.FS.readFile file
   let ictx := mkInputContext input file
   let (header, state, messages) ← parseHeader ictx
@@ -136,6 +136,12 @@ elab "load_model " path:str : command => do
       errorAt ictx 0 "a subject file must start with \"import Saniwa.Syntax\", and every other import must name a module that is already loaded"
     declarations ictx state.pos
     finish
+
+elab "load_model " path:str : command => do
+  try loadModel path.getString
+  catch e =>
+    modifyLocal fun l => { l with broken := true }
+    throw e
   markBroken
 
 end Saniwa

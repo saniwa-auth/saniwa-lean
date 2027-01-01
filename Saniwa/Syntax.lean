@@ -5,6 +5,7 @@ import Saniwa.Emit
 import Saniwa.Ir
 import Saniwa.Ir.Lower
 import Saniwa.ToCore.Sources
+import Saniwa.SourceCheck
 open Lean Elab Command Parser
 
 namespace Saniwa
@@ -234,9 +235,11 @@ def separately (load : CommandElabM Local) : CommandElabM Unit := do
   try
     let inner ← load
     modifyLocal fun _ =>
-      { outer with failed := inner.failed, used := inner.marks.toList.map (·.1) ++ outer.used }
+      { outer with
+        failed := inner.failed, broken := outer.broken || inner.broken
+        used := inner.marks.toList.map (·.1) ++ outer.used }
   catch e =>
-    modifyLocal fun _ => outer
+    modifyLocal fun _ => { outer with broken := true }
     throw e
   reportClashes
   drain
@@ -325,11 +328,13 @@ elab "#saniwa_ir " path:str : command => do
 
 elab "#saniwa_model " path:str : command => do
   let refusal := "the model cannot be written"
+  if ← SourceCheck.syntaxErrorAbove then
+    throwError "{refusal}, because the file has a syntax error above this command"
   requireNothingWaiting refusal
   let failed := (← getLocal).failed.reverse.eraseDups
   unless failed.isEmpty do
     throwError "{refusal}, because these declarations have errors: {", ".intercalate failed}"
-  if (← getLocal).broken then throwError "{refusal}, because a declaration has an error"
+  if (← getLocal).broken then throwError "{refusal}, because an earlier part of the file has an error"
   for (event, ref, maker) in ← unsealed (← getLocal) do
     throwError "{refusal}, because {noMaker event ref maker}"
   let env ← getEnv

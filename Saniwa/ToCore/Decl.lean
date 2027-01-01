@@ -257,6 +257,7 @@ def trGroup (d : Syntax) : M Core.Decl := do
   let mut vars : List String := []
   for i in d[3].getSepArgs do
     unless state.contains (nameOf i) do throwErrorAt i s!"undefined state variable: {nameOf i}"
+    if vars.contains (nameOf i) then throwErrorAt i s!"{nameOf i} appears twice in group {name}"
     vars := vars ++ [nameOf i]
   return .group name vars
 

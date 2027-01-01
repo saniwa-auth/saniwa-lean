@@ -52,7 +52,7 @@ isolated show_model_after "../../Models/Declarations/Model/Values.lean"
 /--
 error: constraint ID without a basis: model/nowhere
 ---
-error: the model cannot be written, because a declaration has an error
+error: the model cannot be written, because an earlier part of the file has an error
 -/
 #guard_msgs in
 isolated show_model_after "../../Models/Declarations/Model/Unmarked.lean"
@@ -67,7 +67,7 @@ rule isOpen (flag : Bool) : Bool [model/nowhere]
 /--
 error: undefined rule or function: isShut
 ---
-error: the model cannot be written, because a declaration has an error
+error: the model cannot be written, because an earlier part of the file has an error
 -/
 #guard_msgs in
 isolated show_model_after "../../Models/Declarations/Model/Claim.lean"
@@ -75,7 +75,7 @@ isolated show_model_after "../../Models/Declarations/Model/Claim.lean"
 /--
 error: unknown document: nowhere. A requirement ID starts with the ID of its document
 ---
-error: the model cannot be written, because a declaration has an error
+error: the model cannot be written, because an earlier part of the file has an error
 -/
 #guard_msgs in
 isolated show_model_after "../../Models/Declarations/Model/Source.lean"
@@ -83,7 +83,7 @@ isolated show_model_after "../../Models/Declarations/Model/Source.lean"
 /--
 error: the basis title is empty
 ---
-error: the model cannot be written, because a declaration has an error
+error: the model cannot be written, because an earlier part of the file has an error
 -/
 #guard_msgs in
 isolated show_model_after "../../Models/Declarations/Model/Untitled.lean"
@@ -91,7 +91,7 @@ isolated show_model_after "../../Models/Declarations/Model/Untitled.lean"
 /--
 error: unspecified cannot be used as an actor name
 ---
-error: the model cannot be written, because a declaration has an error
+error: the model cannot be written, because an earlier part of the file has an error
 -/
 #guard_msgs in
 isolated show_model_with

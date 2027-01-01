@@ -89,7 +89,9 @@ The command writes nothing for a model with any of the following.
 - `m[k]` on a map of events, outside a `let`
 - A length bound above `9007199254740991`
 - A type and an event with the same name
+- A syntax error above the command
 - A declaration that has an error, including a claim or a source declaration
+- A `load_model` command that fails
 - A declaration that is still waiting for another one
 - The same name declared in two modules
 

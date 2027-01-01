@@ -14,6 +14,7 @@ This page describes the repository layout. It also explains what the build, the 
   - `Emit.lean`, `Emit/`, `Events.lean`, `Obligation.lean`: generation of Lean definitions and proofs of parameter conditions
   - `Prelude.lean`, `Outcome.lean`, `Lemmas.lean`: types that generated definitions use, and lemmas for proofs
   - `Ir.lean`: the output of `#saniwa_ir`
+  - `SourceCheck.lean`: detection of syntax errors above `#saniwa_model`
   - `Ir/`: types and JSON reader and writer of the `saniwa.ir` format, a checker for references, dates and string values, and the translation for `#saniwa_model`
 - `Saniwa.lean`: the root module of the library
 - `Tests.lean`, `Tests/`: tests. `Tests/Models/` holds the models that the tests load.

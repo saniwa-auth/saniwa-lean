@@ -12,7 +12,7 @@ The `format` key is always `"saniwa.ir"`. The `version` key is `0` while the for
 
 ## Writing a model
 
-The command `#saniwa_model` writes one document for every loaded declaration, including the declarations of imported modules.
+The command `#saniwa_model` writes one document for the declarations above it, including the declarations of imported modules. Put the command at the end of the file. Only declarations in the syntax of saniwa-lean are part of the model. A definition in ordinary Lean, such as a `structure`, is not.
 
 ```text
 import Saniwa.Load
@@ -26,7 +26,7 @@ The `parameters`, `settings`, and `counterexamples` arrays are empty, because a 
 
 Before it writes the file, the command reads the text back and runs the reference check. An error from these two steps is a defect of saniwa and not of your model, and the message says so.
 
-The command never leaves a declaration out. It writes nothing, and names each declaration and the reason, in the following cases.
+The command writes nothing, and names each declaration and the reason, in the following cases.
 
 - A declaration refers to a type, a constant, an external function, or `World` that is written in Lean.
 - A declaration names the type `Duration`, and the model has no `duration` declaration.
@@ -37,7 +37,15 @@ The command never leaves a declaration out. It writes nothing, and names each de
 - A text type has a length bound above `9007199254740991`.
 - A type and an event have the same name.
 
-The command also fails when a declaration has an error or is still waiting for another one, when two modules declare the same name, and when a mark refers to a basis that is not declared.
+The command also writes nothing in the following cases.
+
+- The file has a syntax error above the command. A misspelled first word of a declaration is such an error.
+- An earlier declaration or `load_model` has an error.
+- A declaration is still waiting for another one.
+- Two modules declare the same name.
+- A mark refers to a basis that is not declared.
+
+A custom elaborator can run the command from inside a term. saniwa then does not receive the syntax errors that Lean found, so it parses the file above again. This can refuse a correct file that uses local or scoped syntax. Write the command directly in the file to avoid this.
 
 ## Reading a document
 
