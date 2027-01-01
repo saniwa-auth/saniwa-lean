@@ -34,7 +34,9 @@ partial def expr (e : Core.Expr) : M Term := withRef e.ref do
     withRef (← read).declRef `($field $logId)
   | .extern i fn args =>
     if i.ref.isIdent && args.isEmpty then return mkCIdentFrom i.ref (Env.modelName fn)
-    let head := mkCIdentFrom i.head (Env.modelName fn)
+    let target := if (Env.externalOf env fn).isSome then (Env.externalClass fn).str "run"
+      else Env.modelName fn
+    let head := mkCIdentFrom i.head target
     let terms ← args.mapM expr
     `($head $terms*)
   | .call i rule args =>

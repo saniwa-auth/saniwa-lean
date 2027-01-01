@@ -160,7 +160,7 @@ partial def freeVars (env : Environment) (stx : Syntax) (bound : List String := 
       let params : List Ty := match ruleOf env n, transitionOf env n with
         | some r, _ => r.paramTys
         | _, some t => t.paramTys
-        | _, _ => ((externOf env n).map (·.1)).getD []
+        | _, _ => (((externalOf env n).map (·.paramTys)) <|> (externOf env n).map (·.1)).getD []
       (stx[2].getSepArgs.toList.zip params).filterMap fun (a, t) => bare a t
     else []
   let ofMap : List (String × Ty × Syntax) :=

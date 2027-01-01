@@ -2,7 +2,7 @@
 
 [English](../vocabulary.md) | 日本語
 
-この文書では、モデルで型・固定値・状態を宣言する方法を説明します。
+この文書では、モデルで型・固定値・外部関数・状態を宣言する方法を説明します。
 
 ## 概要
 
@@ -115,6 +115,106 @@ choices shelfChoices : Set (Option ShelfCode)
 - `{k => v}` のような Map
 - 空の集合か空の Map を表す `{}`
 
+## 外部関数
+
+外部関数は、モデルが定義せずに利用する関数です。ダイジェスト関数とパーサーがその例です。モデルはシグネチャを宣言し、証明はすべての実装を対象にします。
+
+外部関数は、状態も設定も読みません。引数が同じなら、結果は常に同じです。
+
+### 宣言
+
+```text
+external sha256 (input : CodeVerifier) : CodeChallenge [digest/sha256]
+  "Computes the SHA-256 digest"
+
+external parseClient (id : ClientId) : ClientParts or ParseError [client/contract]
+  "Splits a client identifier into its parts"
+
+rule verifies (verifier : CodeVerifier) (challenge : CodeChallenge) : Bool
+  "Reports whether the verifier matches the challenge"
+  sha256(verifier) = challenge
+
+rule hostedAt (id : ClientId) (host : HostName) : Bool
+  "Reports whether the client is hosted at the host"
+  match parseClient(id)
+    ok(parts) => parts.host = host
+    Malformed => false
+```
+
+- 宣言には、1つ以上の引数と[根拠](#根拠)と要約が必要です。
+- 結果は、型か `T or E` です。`E` には、名前を持つ型を指定します。
+- 引数には条件を付けられません。
+- シグネチャには、イベントと `World` を含められません。
+- 定数・choices・初期状態の値は、外部関数を使えません。これらの値は固定されるからです。
+
+### 生成される定義
+
+各外部関数は、`run` というフィールドを1つ持つ型クラスになります。
+
+```lean
+class Saniwa.Model.sha256.External where
+  run : CodeVerifier → CodeChallenge
+```
+
+外部関数を直接または他の定義を介して使う定義は、その型クラスをインスタンス引数に取ります。ほかの定義は変わりません。インスタンス引数は、関数の名前の順に並びます。
+
+```lean
+Subject.verifies [Saniwa.Model.sha256.External] :
+  CodeVerifier → CodeChallenge → Bool
+```
+
+saniwa-lean はインスタンスを宣言しません。
+
+### 外部関数を使う主張
+
+主張の対象は、その主張が使う関数のすべての実装です。
+
+```text
+claim "A matching challenge is the digest of the verifier"
+  premise verifies(verifier, challenge)
+  conclusion sha256(verifier) = challenge
+  proof external
+```
+
+命題は `∀ [Saniwa.Model.sha256.External]` で始まります。証明では、`intro _` でインスタンスを導入します。
+
+```lean
+theorem matchingIsDigest :
+    Claim.«A matching challenge is the digest of the verifier» := by
+  intro _ verifier challenge matching
+  simpa [Subject.verifies] using matching
+```
+
+### テストと反例
+
+テストは、定義を実行するためのインスタンスを与えます。2つのモジュールが同じ名前を生成しないように、インスタンスには名前を付けます。
+
+```lean
+instance testDigest : Saniwa.Model.sha256.External :=
+  ⟨fun verifier => ⟨"digest of " ++ verifier.value⟩⟩
+
+#guard Subject.verifies ⟨"abc"⟩ ⟨"digest of abc"⟩
+```
+
+性質がすべての実装では成り立たないことを示すには、定理の中で実装を選びます。
+
+```lean
+theorem someDigestRejects :
+    ∃ (impl : Saniwa.Model.sha256.External) (verifier : Saniwa.Model.CodeVerifier),
+      @Subject.verifies impl verifier ⟨"fixed"⟩ = false :=
+  ⟨⟨fun _ => ⟨"other"⟩⟩, ⟨"abc"⟩, by decide⟩
+```
+
+不変条件が破れることも、同じ方法で示せます。不変条件を満たす状態を与え、そのインスタンスで状態遷移を実行します。そして、新しい状態が不変条件を満たさないことを確認します。
+
+### イベントと履歴
+
+イベントは、`rule` がそのイベントを返したことの証明を持ちます。その `rule` が外部関数を使う場合、証明は外部関数の1つの実装に関するものです。そのため、イベントの型も同じインスタンス引数を取ります。
+
+- ある実装で作成したイベントは、別の実装に対する型の値ではありません。
+- `Subject.History` は、列挙するすべてのイベントの引数を取ります。
+- `World` は引数を取りません。状態はイベントを含められないからです。
+
 ## 状態
 
 ```text
@@ -168,6 +268,7 @@ Map `m` にキー `k` がなくても、`m[k]` は値を返します。返る値
 
 - `const`
 - `duration`
+- `external`
 - 1つ以上の条件を持つ `text` の型
 
 `identifier`・`enum`・`union`・`record`・`choices` と条件のない `text` の型では、根拠を省略できます。
@@ -181,6 +282,6 @@ Map `m` にキー `k` がなくても、`m[k]` は値を返します。返る値
 
 ## 中間表現
 
-`#saniwa_ir` は、[中間表現](../ir.md)を書き出すコマンドです。宣言した型・定数・choices・状態は、まだ出力に含まれません。コマンドは、出力に含めない型・定数・choices・状態の一覧を表示します。
+`#saniwa_ir` は、[中間表現](../ir.md)を書き出すコマンドです。宣言した型・定数・choices・外部関数・状態は、まだ出力に含まれません。コマンドは、出力に含めないこれらの種類の宣言の一覧を表示します。外部関数の呼び出しは、呼び出しとして出力されます。
 
 `rule`・`action`・`invariant` が定数・choices・文字列・`{...}` で書いた Map を使うと、コマンドはエラーになります。これらの値は、まだ出力で表現できません。

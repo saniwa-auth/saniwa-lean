@@ -49,6 +49,9 @@ structure Registry where
   documents : Std.HashMap String Core.Document := {}
   requirements : Std.HashMap String Core.Requirement := {}
   designDecisions : Std.HashMap String Core.DesignDecision := {}
+  externals : Std.HashMap String Core.ExternalDecl := {}
+  historyExternals : List String := []
+  handlerExternals : Std.HashMap String (List String) := {}
   deriving Inhabited
 
 namespace Registry
@@ -77,15 +80,24 @@ private def addSource (r : Registry) : Core.Source → Registry
 private def addDecl (r : Registry) (d : Core.Decl) : Registry :=
   let r := { r with decls := r.decls.push d }
   match d with
-  | .rule rule => { r with rules := r.rules.insertIfNew rule.name rule }
+  | .rule rule =>
+    let r := if r.externals.contains rule.name then r.clash s!"duplicate name: {rule.name}" else r
+    { r with rules := r.rules.insertIfNew rule.name rule }
   | .transition t => { r with transitions := r.transitions.insertIfNew t.name t }
   | .event name fields maker =>
     let info : EventInfo := ⟨name, fields, maker⟩
     { r with
       events := r.events.insertIfNew name info
       made := r.made.insert maker ((r.made.getD maker #[]).push info) }
-  | .history events => if r.history.isEmpty then { r with history := events } else r
-  | .on _ event .. => { r with handled := r.handled.insert event }
+  | .history events externals =>
+    if r.history.isEmpty then { r with history := events, historyExternals := externals } else r
+  | .on _ event _ _ _ externals =>
+    { r with
+      handled := r.handled.insert event
+      handlerExternals := r.handlerExternals.insertIfNew event externals }
+  | .external e =>
+    let r := if r.rules.contains e.name then r.clash s!"duplicate name: {e.name}" else r
+    { r with externals := r.externals.insertIfNew e.name e }
   | .group name vars =>
     if r.groups.contains name then r.clash s!"duplicate group: {name}"
     else { r with groups := r.groups.insert name vars }

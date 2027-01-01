@@ -8,14 +8,13 @@
 
 モデルは、通常の Lean で書いた定義も利用できます。
 
-- 型と状態: saniwa-lean の構文で宣言できます。モデルは、通常の Lean で書いた型も併用できます。
-- 外部関数: 通常の Lean で定義します。定義の方法は[制限事項](limitations.md)にまとめています。
+- 型・状態・外部関数: これらは saniwa-lean の構文で宣言できます。モデルは、手書きの定義も併用できます。手書きの方法は[制限事項](limitations.md)にまとめています。
 - 宣言: saniwa-lean の構文で記述します。
 - 証明: Lean の定理として記述します。
 
 ## 宣言の種類
 
-モデルには、型・`const`・`choices`・`state` の宣言も書けます。詳しくは[語彙の宣言](vocabulary.md)を参照してください。
+モデルには、型・`const`・`choices`・`external`・`state` の宣言も書けます。詳しくは[語彙の宣言](vocabulary.md)を参照してください。
 
 ### 振る舞いの宣言
 
@@ -90,7 +89,7 @@ basis loan/limit
 - 集合と Map: 集合は `{a, b}`、Map は `{k => v}` と書きます。`{}` は空の集合か空の Map です。どちらになるかは、その位置で必要な型によって決まります。Map のキーの重複がエラーになるのは、2つのキーの書き方が同じ場合だけです。括弧と印の有無は、書き方の違いに含めません。エラーにならない重複では、後に書いた値が使われます。
 - 文字列リテラル: `"staff"` は、`identifier` の型か `text` の型の値です。詳しくは[語彙の宣言](vocabulary.md#文字列リテラル)を参照してください。
 - 場合の判定: `e is Lent(x) where c` は、`e` が `Lent` でその値 `x` が条件 `c` を満たすと真になります。`Option` には `is Some(x) where` を使います。
-- 成功と失敗: `match` は、値を `ok(x)` と `error(e)` に分けます。対象は、`or` を付けた `rule` の結果と `Except` を返す外部関数の値です。`error(e)` の代わりに、失敗の型のすべての場合を列挙することもできます。2つの書き方は混在できません。`transition` と `action` では、`ok x =>` と `error e =>` の形で書きます。
+- 成功と失敗: `match` は、値を `ok(x)` と `error(e)` に分けます。対象は、`or` を付けて宣言した `rule` と外部関数の結果です。`Except` を返す手書きの外部関数の値も対象です。`error(e)` の代わりに、失敗の型のすべての場合を列挙することもできます。2つの書き方は混在できません。`transition` と `action` では、`ok x =>` と `error e =>` の形で書きます。
 
 `Duration`・`seconds`・`Some`・`keys`・`put`・`happened` は組み込みの名前です。これらは宣言の名前に使えません。ただし、`duration` の型の名前は `Duration` にします。`enum` と `union` の場合にも、これらの名前を付けられます。
 
@@ -191,7 +190,7 @@ load_model "Models/Library.lean"
 - 角括弧内の ID に対応する `basis` がない。
 - 宣言した `basis` が、どの角括弧内の ID からも参照されていない。
 - `rule` の `require` に根拠が1つもない。
-- `const`・`duration` の型・条件を持つ `text` の型に根拠がない。
+- `const`・`external`・`duration` の型・条件を持つ `text` の型に根拠がない。
 - `basis` が指定する要件や設計判断の ID が未知である。
 
 `require` のどこかに根拠が1つあれば、条件は受理されます。印を書ける場所と根拠になるものは、[規則の根拠](bases.md)で説明しています。
@@ -230,6 +229,7 @@ ID は `requirement` や `design_decision` で宣言します。宣言のない 
 - 型の宣言: 同じ名前の Lean の型です。`text` の型には、関数 `wellFormed` も生成されます。
 - `const` と `choices`: 定義です。
 - `state`: 型 `World` と初期状態 `World.initial` です。
+- `external`: 型クラス `Saniwa.Model.<名前>.External` です。外部関数を使う定義は、そのインスタンスを引数に取ります。詳しくは[語彙の宣言](vocabulary.md#生成される定義)を参照してください。
 
 `Saniwa/Lemmas.lean` には、生成される定義が使う集合・Map・期間の補題があります。`import Saniwa.Lemmas` で利用します。
 

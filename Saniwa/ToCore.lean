@@ -1,5 +1,7 @@
 import Saniwa.ToCore.Decl
 import Saniwa.ToCore.Vocabulary
+import Saniwa.External.ToCore
+import Saniwa.External.Uses
 open Lean Elab Command
 
 namespace Saniwa.ToCore
@@ -27,12 +29,15 @@ def decl (d : Syntax) (failedHandlers : List String := []) (awaited : List Strin
     else if typeDeclKinds.contains k then trTypeDecl d
     else if valueDeclKinds.contains k then trValue d
     else if k == ``saniwaState then trState d
+    else if k == ``saniwaExternal then trExternal d
     else throwErrorAt d "internal error: this declaration has no core form"
-  unless ([``saniwaRule, ``saniwaEvent, ``saniwaHistory] ++ vocabularyKinds).contains k do
+  unless ([``saniwaRule, ``saniwaEvent, ``saniwaHistory, ``saniwaExternal] ++
+      vocabularyKinds).contains k do
     let env ← getEnv
     if let some (field, type) := unsupportedStateField env then
       let shown ← liftTermElabM (Meta.ppExpr type)
       throwError s!"the state field {field} has a type that is not supported: {shown}"
-  translate.run' { failedHandlers, failed, awaited }
+  let core ← translate.run' { failedHandlers, failed, awaited }
+  return withExternals (← getEnv) core
 
 end Saniwa.ToCore

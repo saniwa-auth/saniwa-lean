@@ -8,14 +8,13 @@ This page describes what you can declare in a saniwa-lean model and how the lang
 
 A model can also use definitions written in ordinary Lean.
 
-- Types and state: you can declare them in the syntax of saniwa-lean. A model can also use types written in ordinary Lean.
-- External functions: you define them in ordinary Lean. [Limitations](limitations.md) explains how.
+- Types, state and external functions: you can declare them in the syntax of saniwa-lean. A model can also use handwritten definitions. [Limitations](limitations.md) explains how to write them.
 - Declarations: you write them in the syntax of saniwa-lean.
 - Proofs: you write them as Lean theorems.
 
 ## Declarations
 
-A model can declare types and `state` as well as `const` and `choices`. [Vocabulary declarations](vocabulary.md) explains them.
+A model can declare types and `state` as well as `const`, `choices` and `external`. [Vocabulary declarations](vocabulary.md) explains them.
 
 ### Behavior
 
@@ -90,7 +89,7 @@ Declarations write their conditions and values as expressions.
 - Sets and maps: `{a, b}` is a set, and `{k => v}` is a map. `{}` is an empty set or an empty map, as the type at that position requires. A duplicate key in a map is an error only when both keys are written the same way, ignoring parentheses and marks. Otherwise the later value is used.
 - String literals: `"staff"` is a value of an `identifier` type or a `text` type. [Vocabulary declarations](vocabulary.md#string-literals) explains them.
 - Case tests: `e is Lent(x) where c` is true when `e` is `Lent` and the condition `c` holds for its value `x`. Use `is Some(x) where` for an `Option`.
-- Success and failure: `match` splits a value into `ok(x)` and `error(e)`. Such a value is the result of a rule with `or`, or of an external function that returns `Except`. Instead of `error(e)`, you can list every case of the failure type, but you cannot mix the two forms. In a `transition` or an `action`, write `ok x =>` and `error e =>`.
+- Success and failure: `match` splits a value into `ok(x)` and `error(e)`. Such a value comes from a rule or an external function that is declared with `or`. It also comes from a handwritten external function that returns `Except`. Instead of `error(e)`, you can list every case of the failure type, but you cannot mix the two forms. In a `transition` or an `action`, write `ok x =>` and `error e =>`.
 
 `Duration`, `seconds`, `Some`, `keys`, `put` and `happened` are provided names. A declaration cannot use them as its name, except that a `duration` type must be named `Duration`. A case of an `enum` or a `union` can also have one of these names.
 
@@ -191,7 +190,7 @@ Each of the following is an error.
 - An ID in brackets has no `basis`.
 - A `basis` is declared, but no ID in brackets refers to it.
 - A `require` step of a rule has no basis at all.
-- A `const`, a `duration` type or a `text` type with a condition has no basis.
+- A `const` or `external` declaration, a `duration` type or a `text` type with a condition has no basis.
 - A `basis` names an unknown requirement or design decision ID.
 
 One basis anywhere in a `require` step is enough. [Bases of rules](bases.md) explains where to write an ID and what counts as a basis.
@@ -230,6 +229,7 @@ The following declarations generate definitions in the `Saniwa.Model` namespace.
 - Type declarations: a Lean type with the same name. A `text` type also gets the function `wellFormed`.
 - `const` and `choices`: a definition.
 - `state`: the type `World` and the initial state `World.initial`.
+- `external`: the type class `Saniwa.Model.<name>.External`. A definition that uses the function takes an instance of this class as an argument. [Vocabulary declarations](vocabulary.md#generated-definitions) explains it.
 
 `Saniwa/Lemmas.lean` has lemmas about the sets, maps and durations in the generated definitions. Use them with `import Saniwa.Lemmas`.
 
