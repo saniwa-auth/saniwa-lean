@@ -215,6 +215,7 @@ def trClaim (d : Syntax) : M Core.Decl := do
     | none => found := found ++ [(v, t, ref)]
     | some (_, t', _) =>
       unless t == t' do throwErrorAt d[1] s!"{v} has different types in different places"
+  for (v, _, ref) in found do requireSound ref v
   let caps := Caps.claim
   let vars ← found.mapM fun (v, t, ref) => newBinder caps ref v t
   let ctx : Ctx := { caps, locals := vars }

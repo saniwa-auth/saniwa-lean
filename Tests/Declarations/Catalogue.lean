@@ -82,6 +82,15 @@ private def stocked : World :=
 #guard (mark first).condition == .Worn
 #guard ((close first World.initial { Marked := Set.ofList [] }).map fun (w, _) => w.closed) == some true
 
+#guard heldBy (.Borrowed reader) reader
+#guard heldBy .Available staff
+#guard !heldBy .Available reader
+#guard heldByStaff (some staff) staff
+#guard !heldByStaff (some reader) reader
+#guard steadyUsual
+#guard steadyChoice
+#guard steadyField
+
 #guard isFirst blankLabel
 #guard !isFirst default
 #guard isStaff staff

@@ -112,7 +112,9 @@ def valueDecl (d : Core.ValueDecl) : CommandElabM Bool := withRef d.ref do
   let term ← run { declRef := d.ref } (expr d.value)
   let ty ← tyTerm none d.ty
   let cmd ← `(command| def $(modelIdent d.ref d.name):ident : $ty := $term)
-  define (Env.modelName d.name) cmd
+  unless ← define (Env.modelName d.name) cmd do return false
+  modifyEnv fun env => declaredValueExt.tag env (Env.modelName d.name)
+  return true
 
 def stateDecl (ref : Syntax) (vars : Array Core.StateVar) : CommandElabM Bool := withRef ref do
   let world := Env.modelName "World"

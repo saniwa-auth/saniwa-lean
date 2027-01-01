@@ -32,8 +32,6 @@ error: duplicate field: one
 ---
 error: a declared type, value, or state variable cannot contain an event: Noted
 ---
-error: undefined type: Vanished
----
 error: World cannot be used as a type name, because saniwa provides it
 ---
 error: Bool cannot be used as a type name, because saniwa provides it
@@ -49,6 +47,8 @@ error: a duration type must be named Duration
 error: the duration type Duration needs a basis. Write [ID] after the name
 ---
 error: ReaderId is not a record type
+---
+error: undefined type: Vanished
 ---
 error: this declaration is recursive. Recursive definitions are not allowed
 ---
@@ -76,9 +76,9 @@ error: a string is a value of a declared identifier or text type, but this posit
 ---
 error: cannot determine the type of this string. Use a string where an identifier or text type is expected
 ---
-error: this declaration is not checked, because the definition of short has an error
----
 error: cannot determine the type of this string. Use a string where an identifier or text type is expected
+---
+error: this declaration is not checked, because the definition of short has an error
 ---
 error: this declaration is recursive. Recursive definitions are not allowed
 -/
@@ -156,3 +156,37 @@ error: open is a reserved word. Write «open» to use it as a name
 -/
 #guard_msgs in
 isolated load_model "../Models/Declarations/Errors/StateKeyword.lean"
+
+/--
+error: this declaration is not checked, because the definition of the state block has an error
+---
+error: this declaration is not checked, because the definition of the state block has an error
+---
+error: this declaration is not checked, because the definition of touch has an error
+---
+error: this declaration is recursive. Recursive definitions are not allowed
+---
+error: this declaration is recursive. Recursive definitions are not allowed
+---
+error: this declaration is recursive. Recursive definitions are not allowed
+---
+error: this declaration is not checked, because the definition of Tree has an error
+---
+error: this declaration is not checked, because the definition of Tree has an error
+---
+error: this declaration is recursive. Recursive definitions are not allowed
+---
+error: this declaration is not checked, because the definition of loops has an error
+-/
+#guard_msgs in
+isolated load_model "../Models/Declarations/Errors/Recursive.lean"
+
+/--
+error: steady requires condition = Good for parameter condition, but this is not established at this position.
+This call must establish worn = Good.
+Conditions known at this position:
+  (none)
+To fix: write "require worn = Good else <failure value>" before the call, or call steady inside a match or if branch where worn = Good holds.
+-/
+#guard_msgs in
+isolated load_model "../Models/Declarations/Errors/Guards.lean"

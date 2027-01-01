@@ -8,6 +8,8 @@ register_option saniwa.obligation : String := {
 
 namespace Saniwa
 
+initialize declaredValueExt : TagDeclarationExtension ← mkTagDeclarationExtension
+
 def isSubjectDef (env : Environment) (n : Name) : Bool :=
   (`Subject).isPrefixOf n && (env.find? n matches some (.defnInfo _)) &&
     (n.getPrefix == `Subject || !n.isInternalDetail) &&
@@ -17,7 +19,8 @@ partial def subjectDefs (env : Environment) (todo : List Expr) (found : Array Na
   match todo with
   | [] => found
   | e :: rest =>
-    let new := e.getUsedConstants.filter fun n => isSubjectDef env n && !found.contains n
+    let new := e.getUsedConstants.filter fun n =>
+      (isSubjectDef env n || declaredValueExt.isTagged env n) && !found.contains n
     let bodies := new.toList.filterMap fun n => (env.find? n).bind (·.value?)
     subjectDefs env (bodies ++ rest) (found ++ new)
 

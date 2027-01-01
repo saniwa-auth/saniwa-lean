@@ -76,6 +76,32 @@ transition close (copy : CopyId)
   let marked = mark(copy)
   apply marked
 
+rule heldBy (current : CopyState) (reader : ReaderId) : Bool
+  "Binds a holder that is named like a constant in one case only"
+  match current
+    Borrowed(staff) => staff = reader
+    Available => reader = staff
+
+rule heldByStaff (holder : Option ReaderId) (reader : ReaderId) : Bool
+  "Uses a constant next to a local variable with the same name"
+  (holder is Some(staff) where staff = reader) and reader = staff
+
+rule steady (condition : Condition where condition = Good) : Bool
+  "Needs a good copy"
+  true
+
+rule steadyUsual : Bool
+  "Passes a constant"
+  steady(usual)
+
+rule steadyChoice : Bool
+  "Passes a set of candidates"
+  steady(usualChoice)
+
+rule steadyField : Bool
+  "Passes a field of a constant"
+  steady(blankLabel.condition)
+
 claim "The first shelf code marks the first label"
   premise tag.shelf = firstShelf
   conclusion isFirst(tag)
@@ -184,6 +210,9 @@ const blankShelf : ShelfCode [catalogue/default]
 
 const staff : ReaderId [catalogue/default]
   "staff"
+
+choices usualChoice : Condition
+  usual
 
 choices shelfChoices : Option ShelfCode
   Some("B_2~x.y")

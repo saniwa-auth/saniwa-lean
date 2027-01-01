@@ -1,10 +1,39 @@
 # Vocabulary declarations
 
-A model declares its own types, values, and state. Rules, transitions, actions, invariants, and claims of the same model use them. The order of declarations does not matter.
+This page explains how a model declares its types, fixed values, and state.
 
-A model can also use a vocabulary that is written in Lean. Declared names and handwritten names share the `Saniwa.Model` namespace, so a name cannot be declared twice.
+## Overview
+
+The rules, transitions, actions, invariants, and claims of a model use the names that the model declares. You can write the declarations in any order. [Claims](#claims) describes the one exception.
+
+A model can also use types and values that are written in Lean. Declared names and handwritten names share the `Saniwa.Model` namespace. You therefore cannot declare a name that already exists.
+
+## Example
+
+The following declarations describe copies that readers borrow.
+
+```text
+identifier CopyId
+
+identifier ReaderId
+
+union CopyState
+  Available
+  Borrowed(ReaderId)
+
+const staff : ReaderId [catalogue/default]
+  "staff"
+
+state
+  copies : Map CopyId CopyState = {}
+  readers : Set ReaderId = {}
+```
+
+`[catalogue/default]` names a [basis](#bases), which records why the model declares the constant.
 
 ## Types
+
+There are six kinds of type declaration.
 
 ```text
 identifier ReaderId
@@ -29,22 +58,28 @@ record Copy
 duration Duration [catalogue/duration]
 ```
 
-- `identifier` is an opaque string value.
-- `text` is a string with conditions. The conditions are `charset`, `length`, and `uri`. Each condition appears at most once.
+- `identifier` is an opaque string.
+- `text` is a string that can have conditions.
 - `enum` is a list of cases without values.
-- `union` is a list of cases. A case carries at most one value.
+- `union` is a list of cases. Each case carries at most one value.
 - `record` is a list of named fields.
-- `duration` must be named `Duration`.
+- `duration` is a length of time. Its name must be `Duration`.
 
-A type cannot refer to itself, directly or through other types. A type cannot contain an event.
+A type cannot refer to itself, either directly or through other types. A type cannot contain an event.
 
-A type position accepts `Int`, `Bool`, a type name, `Option T`, `Set T`, `Map K V`, and parentheses.
+Wherever you write a type, you can use `Int`, `Bool`, a type name, `Option T`, `Set T`, and `Map K V`. Use parentheses to group them.
 
 ### Conditions of text types
 
-The charsets are `ascii`, `base64url`, `unreserved`, `text`, and `multilineText`. `length a..b` counts Unicode scalar values, and both bounds are inclusive. [The intermediate representation](ir.md) defines each charset.
+A `text` type can have the conditions `charset`, `length`, and `uri`. Each condition appears at most once.
 
-Each text type `T` has a function `T.wellFormed`. It returns whether a value from outside satisfies the conditions. Lean does not define the URI syntax, so `wellFormed` of a `uri` type calls an opaque function and proofs cannot evaluate it. An empty value is never a URI.
+- `charset` is `ascii`, `base64url`, `unreserved`, `text`, or `multilineText`. [The intermediate representation](ir.md) defines these character sets.
+- `length a..b` counts Unicode scalar values. Both bounds are inclusive.
+- `uri` requires the value to be a URI.
+
+Every text type `T` has a function `T.wellFormed`. The function checks whether a value from outside meets the conditions.
+
+Lean does not define the URI syntax. For a `uri` type, `wellFormed` therefore calls an opaque function, and a proof cannot evaluate it. An empty value is never a URI.
 
 ## Constants and choices
 
@@ -56,59 +91,79 @@ choices shelfChoices : Option ShelfCode
   Some("B-2")
 ```
 
-A `const` is a value that the model fixes. `choices` are candidate values for verification.
+A `const` is a value that the model fixes. `choices` lists candidate values for verification.
 
-A value is a closed expression. It cannot read a local variable or the state. It can refer to other constants and choices.
+The value of a constant or of choices is a closed expression. It cannot read a local variable or the state. It can use other constants and choices, and it can call a rule whose parameters have no conditions.
+
+You can pass a constant to a rule that has a condition on a parameter. The call is accepted when the value of the constant meets the condition.
+
+This version has no syntax for numbers, durations, or sets and maps with elements.
 
 ## State
 
 ```text
 state
-  copies : Map CopyId Copy = {}
+  copies : Map CopyId CopyState = {}
   readers : Set ReaderId = {}
   latest : Option CopyId = None
 ```
 
-A model has one state block, or a handwritten `World`, but not both. Every state variable needs an initial value. `{}` is the empty `Set` or `Map`. The block defines `World` and `World.initial`.
+The state block defines the type `World` and the initial state `World.initial`. Every state variable needs an initial value. `{}` is the empty `Set` or `Map`.
+
+A model has either one state block or a handwritten `World`.
 
 ## String literals
 
-`"..."` is a value of an `identifier` type or a `text` type. The literal takes its type from its position. For example, `reader = "staff"` is valid, but `"staff" = reader` is not, because the type of the left side is unknown.
+A string such as `"staff"` is a value of an `identifier` type or a `text` type. The position of the string decides its type. `reader = "staff"` is valid. `"staff" = reader` is not valid, because nothing decides the type of the left side.
 
-A literal of a `text` type must satisfy `charset` and `length`. The empty string means "no value", so the conditions do not apply to it. The URI syntax of a literal is not checked.
+A string of a `text` type must meet the `charset` and `length` conditions. An empty string means "no value", so the conditions do not apply to it. The URI syntax of a string is not checked.
 
-## Values of missing keys
+## Missing map keys
 
-`m[k]` returns a value even when the map does not contain `k`. That value depends only on the value type.
+`m[k]` returns a value even when the map `m` does not contain the key `k`. The returned value depends only on the type of the map values.
 
 | Type | Value |
 |---|---|
 | `enum`, `union` | the first case |
 | `Int`, `Duration` | zero |
 | `Bool` | `false` |
-| `identifier`, `text` | the empty string |
+| `identifier`, `text` | empty string |
 | `Option` | `None` |
 | `Set`, `Map` | empty |
 
-- When the first case of a `union` carries a value, that value is the missing value of its type.
-- A `record` takes the missing value of each field.
+Three types need more explanation.
+
+- The first case of a `union` can carry a value. The missing value of the union then carries the missing value of that type.
+- Each field of a `record` has the missing value of its type.
 - A handwritten type uses its `Inhabited` instance.
 
-A `let` binding of the form `let x = m[k]` is different. The operation does not happen when the key is absent.
+`let x = m[k]` behaves differently. The operation does not happen when the map does not contain the key.
+
+## Claims
+
+A name that a claim passes to a rule or a transition can be a variable of the claim. For example, `copy` is a variable in `isAvailable(copy)` unless the model declares a constant or a state variable called `copy`.
+
+`load_model` reads the whole file first, so the order does not matter. A Lean file that contains declarations is read from top to bottom. This also applies when you open a model file in an editor. Declare a constant or a state variable before any claim that passes it to a rule or a transition. Otherwise Saniwa reports an error at the later declaration.
 
 ## Bases
 
-A basis is required for `const`, `duration`, and a `text` type with at least one condition. It is optional for `identifier`, `enum`, `union`, `record`, `choices`, and a `text` type without conditions.
+The following declarations need a basis:
+
+- `const`
+- `duration`
+- a `text` type with at least one condition
+
+A basis is optional for `identifier`, `enum`, `union`, `record`, `choices`, and a `text` type without conditions.
 
 ## Reserved names
 
 - `World`, `Int`, `Bool`, and `Option` cannot be type names.
-- `initial` cannot be a state variable name.
-- A case or a field cannot have the name of a definition that Lean generates, such as `mk` or `ofNat`.
-- A case or a state variable that is named like a Lean keyword needs `«»`.
+- `initial` cannot be the name of a state variable.
+- A case or a field cannot use a name that Lean generates, such as `mk` or `ofNat`.
+- To use a Lean keyword as the name of a case or a state variable, write it as `«open»`.
 
 ## Intermediate representation
 
-`#saniwa_ir` does not yet include declared types, constants, choices, or state. It reports the names of the declarations that it leaves out.
+The command `#saniwa_ir` writes the [intermediate representation](ir.md). The output does not yet include declared types, constants, choices, or state. The command lists the declarations that it leaves out.
 
-It fails when a rule, an action, or an invariant uses a constant, a set of choices, or a string literal, because the output cannot express the value.
+The command fails when a rule, an action, or an invariant uses a constant, a set of choices, or a string. The output cannot express these values yet.

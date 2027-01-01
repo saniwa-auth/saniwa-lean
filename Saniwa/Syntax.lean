@@ -17,6 +17,7 @@ structure Local where
   bases : Array (String × Syntax) := #[]
   reserved : List String := []
   used : List String := []
+  variables : List (String × String) := []
   deriving Inhabited
 
 initialize localExt : EnvExtension Local ← registerEnvExtension (pure {})
@@ -78,11 +79,27 @@ def elabBasisDecl (d : Syntax) : CommandElabM Unit := do
             else "stricter") reason)]
   addEntry (.basis id (Json.mkObj [("id", id), ("title", title), ("basis", Json.arr items)]))
 
+private def requireUnclaimed (d : Core.Decl) : CommandElabM Unit := do
+  let declared : List (String × Syntax) := match d with
+    | .valueDecl v => [(v.name, nameIdent v.ref)]
+    | .state _ vars => vars.toList.map fun v => (v.name, v.ref)
+    | _ => []
+  let l ← getLocal
+  for (name, ref) in declared do
+    if let some (_, title) := l.variables.find? (·.1 == name) then
+      throwErrorAt ref
+        s!"the claim \"{title}\" uses {name} as one of its variables. Declare {name} before the claim"
+
 def ready (d : Syntax) : CommandElabM Bool := do
   let failed := (← getLocal).failed
   let core ← ToCore.decl d (Deps.failedHandlers failed) (failed := failed)
+  requireUnclaimed core
   let done ← Emit.decl core
-  if done then Env.register core
+  if done then
+    Env.register core
+    if let .claim _ title _ _ vars .. := core then
+      modifyLocal fun l =>
+        { l with variables := vars.toList.map (fun v => (v.name, title)) ++ l.variables }
   return done
 
 def process (id : Nat) (s : Deps.Summary) : CommandElabM Unit := do
@@ -163,9 +180,12 @@ partial def relax : CommandElabM Unit := do
   let seen ← Deps.observe
   if let some (id, s) ← findAsCtor seen (!needsAwaitedCall ·) then process id s
   else
-    let some (id, s, dropped) := (← getLocal).queue.relax seen | return
-    modifyLocal fun l => { l with failed := dropped.map (·.label) ++ l.failed }
-    process id s
+    if let some (id, s, dropped) := (← getLocal).queue.relax seen then
+      modifyLocal fun l => { l with failed := dropped.map (·.label) ++ l.failed }
+      process id s
+    else
+      let some (id, s) := (← getLocal).queue.overdue seen | return
+      process id s
   drain
   relax
 
