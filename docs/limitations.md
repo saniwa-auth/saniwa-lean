@@ -1,0 +1,67 @@
+# Limitations
+
+English | [日本語](ja/limitations.md)
+
+This page lists what saniwa-lean does not do yet. It covers the scope of the project, the language, the checks and the output.
+
+## Scope
+
+- There is no working OpenID Provider, and there is no code generation for one.
+- The repository contains no rules from the OpenID Connect and OAuth standards, and no proofs about those protocols.
+- The language is under development, and its syntax can change.
+
+## Language
+
+### Definitions written in ordinary Lean
+
+You cannot declare types, state or external functions in the syntax of saniwa-lean. Define them in ordinary Lean in the `Saniwa.Model` namespace, and import them before the model.
+
+- Types: a `structure` or an `inductive`.
+- State: the structure `Saniwa.Model.World`. Each field is a state variable.
+- External functions: constants declared with `opaque`.
+
+The type of a state variable can be `Int`, `Bool`, `Option`, `Saniwa.Model.Set`, `Saniwa.Model.Map`, or a type in `Saniwa.Model`. `Tests/Vocabulary.lean` has examples of these definitions.
+
+### Not supported
+
+- A parameter of a `transition` cannot have a condition.
+- A rule with `where` conditions cannot be called in an `action`, an `invariant` or a `claim`.
+- Declarations cannot be recursive.
+- A model can have only one `history` declaration.
+- A `match` cannot handle a case that carries more than one value.
+
+## Checks
+
+### Invariants and claims
+
+Declaring an `invariant` does not prove it. saniwa-lean only generates a definition of the condition, and does not check that actions preserve it. It does not create proofs of claims either.
+
+### Quotes from sources
+
+saniwa-lean does not compare a quote with the original document. The value of `verified` is the author's statement of whether the quote was compared.
+
+## Output
+
+### Models that `#saniwa_ir` rejects
+
+The command fails for a model with any of the following.
+
+- A rule with `where` conditions, or a rule that calls such a rule
+- A rule with `records`
+- A rule whose parameters, result or expressions include an event type
+- An action that applies an event, directly or in a transition that it runs
+- An action that uses `match` on the result of a rule with `records`, directly or in a transition that it runs
+- An invariant that uses `happened`
+- An `actor`, `document`, `requirement` or `design_decision` declaration
+
+### What the output leaves out
+
+- Claims
+- `event`, `on`, `history` and `group` declarations
+- Type definitions, state variables with their initial values, and external function declarations
+- Transitions that no action runs
+
+### The intermediate representation
+
+- Nothing converts a model into the format that [Intermediate representation](ir.md) defines. `Saniwa/Ir/` has the types of that format, a JSON reader and writer, and a reference check.
+- The format has version `0`. It can change without a new version number.

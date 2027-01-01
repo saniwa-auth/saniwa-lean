@@ -1,0 +1,176 @@
+# 仕様記述言語
+
+[English](../language.md) | 日本語
+
+この文書では、saniwa-lean のモデルに書ける宣言とモデルに対する検査を説明します。モデルから生成される Lean の定義と出力も分かります。
+
+## モデルの構成
+
+モデルは、通常の Lean で書いた定義を土台にして記述します。
+
+- 型・状態・外部関数: 通常の Lean で定義します。定義の方法は[制限事項](limitations.md)にまとめています。
+- 宣言: saniwa-lean の構文で記述します。
+- 証明: Lean の定理として記述します。
+
+## 宣言の種類
+
+### 振る舞いの宣言
+
+- `rule`: 状態を読まない関数です。本体は、式か `match` で記述します。`require` で条件を順に確認してから `ok` で結果を返す形も使えます。戻り値の型に `or` を付けた `rule` は、失敗を返せます。`records` を付けると、失敗時にイベントを記録できます。引数には `where` で条件を付けられます。
+- `transition`: 名前を持つ状態遷移です。状態変数の読み取りと更新を記述します。`require` の条件が偽の場合や `disabled` に到達した場合、遷移は起こりません。`run` は別の `transition` を実行する文です。呼び出される側が `also(...)` を書いた位置には、呼び出し側が `also` で更新を追加できます。
+- `action`: システムの1ステップです。`pick` と `generate` は、集合から入力を選びます。システム自身が作る値には `generate` を使います。`no response` は、応答を返さない理由の記録です。
+- `attacker action`: 攻撃者が実行できるステップです。
+- `event`: 起きたことを表すレコードの型です。`from` には、そのイベントを作成できる唯一の `rule` を指定します。
+- `on`: `apply` でイベントを適用したときの状態の変化を記述します。
+- `history`: 適用したイベントを履歴に残すイベントの型を列挙します。
+- `group`: 複数の状態変数にまとめて名前を付けます。この名前は `unchanged` で使えます。
+
+図書館のテストモデル `Tests/Models/Library.lean` は、イベントとそれを作成する規則を次のように宣言しています。
+
+```lean
+event BookLent { book : BookId, member : MemberId, loan : LoanId, at : Int } from lend
+```
+
+```lean
+rule lend (book : Book where book.state = OnShelf) (bookId : BookId) (loanId : LoanId) (now : Int)
+    (checked : StandingChecked where checked.at = now)
+    : BookLent or LendError records LendRefused
+  "Lends a book to a member whose standing has been confirmed"
+  require withinLimit(checked.member)
+    else LimitReached   [loan/limit]
+  require not reservedByOther(book, checked.member)
+    else Reserved record LendRefused { book : bookId, member : checked.member }
+  ok BookLent { book : bookId, member : checked.member, loan : loanId, at : now }
+```
+
+### 性質の宣言
+
+- `invariant`: 状態と履歴に関する条件です。根拠の ID を必ず指定します。
+- `claim`: 前提が成り立てば結論も成り立つという主張です。呼び出しの引数や状態の Map のキーに書いた未定義の名前は、変数になります。主張の対象は、変数のすべての値です。状態を読む主張は、すべての状態も対象にします。各主張には `proof pending` か `proof external` を指定します。
+
+```lean
+claim "A book that is not on the shelf is not available"
+  premise not isOnShelf(book)
+  conclusion available(book) is error
+  proof external
+```
+
+### 出典と根拠の宣言
+
+- `actor`: 要件が適用される主体です。
+- `document`: 出典の文書です。版・日付・状態・URL を記録します。
+- `requirement`: 文書の要件です。節・水準・主体・条件・引用文を記録します。
+- `design_decision`: モデルの作者による設計判断とその理由です。
+- `basis`: モデルの一部を裏付ける要件と設計判断の組です。要件への従い方は `applies`・`partial`・`stricter` で示します。`partial` と `stricter` には、`because` で理由を書きます。設計判断は `decision` で指定します。
+
+`[loan/limit]` のような角括弧内の ID は、`rule` の全体か一部または `invariant` を根拠に紐付けます。
+
+```lean
+basis loan/limit
+  "A member has a limit on loans"
+  stricter library/loan/limit
+           because "The limit also applies to staff."
+```
+
+## モデルの読み込み
+
+モデルは、ファイルから読み込むか Lean のファイルに直接記述します。
+
+### `load_model` による読み込み
+
+`load_model` は、モデルのファイルを読み込むコマンドです。パスは、コマンドを書いたファイルからの相対パスです。`Tests/Load.lean` は図書館のモデルを次のように読み込んでいます。
+
+```lean
+load_model "Models/Library.lean"
+```
+
+モデルのファイルには次の条件があります。
+
+- 最初の import は `import Saniwa.Syntax` にします。
+- ほかの import には、読み込み済みのモジュールを指定します。
+- 記述できるのは宣言だけです。通常の Lean のコードは記述できません。
+
+### Lean のファイルへの直接の記述
+
+`Saniwa.Syntax` を import したファイルには、宣言を直接記述できます。同じファイルに通常の Lean のコードも記述できます。
+
+### 宣言の順序
+
+宣言は、後で宣言する `rule` を呼び出せます。`load_model` は出典の宣言を先に処理するので、ファイル内の順序は自由です。Lean のファイルに直接記述する場合、出典の宣言は参照する側より前に置きます。
+
+## モデルの検査
+
+### 引数の条件の証明
+
+`where` の条件を持つ `rule` の呼び出しでは、条件が成り立つことを saniwa-lean が自動で証明します。証明には `assumption`・`simp_all`・`grind` をこの順に試します。先行する `require` の条件も利用できます。呼び出しを囲む `if` と `match` の条件も同様です。使うタクティクは、オプション `saniwa.obligation` で指定できます。条件を証明できない呼び出しは、エラーになります。
+
+`rule lend` は `book.state = OnShelf` を条件にしています。この規則を呼び出す `transition` は、先に条件を確認します。
+
+```lean
+      require book.state = OnShelf
+      match lend(book, bookId, loanId, clock, checked)
+```
+
+### イベントの作成元の制限
+
+イベントの値を記述できるのは、`from` で指定した `rule` だけです。生成される Lean の型は、非公開のコンストラクタを持ちます。値がその `rule` の戻り値であることの証明も保持します。
+
+### 根拠の過不足
+
+次の場合はエラーになります。
+
+- 角括弧内の ID に対応する `basis` がない。
+- `basis` を参照する角括弧内の ID がない。
+- `rule` の `require` に ID がなく、条件で根拠を持つ `rule` も呼び出していない。
+- `basis` が指定する要件や設計判断の ID が未知である。
+
+ID は `requirement` や `design_decision` で宣言します。宣言のない ID を使う場合は、モデルを読み込む前に Lean 側で登録します。登録には `register_requirement_ids` か `register_decision_ids` を使います。
+
+### 出典の検査
+
+- 文書の日付は、実在する日を `YYYY-MM-DD` の形式で指定します。
+- 要件の ID は、宣言済みの文書の ID で始めます。
+- `keywords none` の文書の要件は、水準を `none` にします。
+- `under` で指定する親は、同じ文書の宣言済みの要件です。親の連なりは循環できません。
+- 要件の主体は、宣言済みの `actor` か `unspecified` にします。
+- `relates` には、既知の要件の ID を重複なく列挙します。
+- 空の文字列と ID の重複はエラーです。
+
+### その他の検査
+
+名前や型の誤りはエラーになります。`match` はすべての場合を網羅する必要があります。1つの経路で同じ状態変数を2回更新することはできません。`on` では、すべての状態変数を更新するか `unchanged` に列挙します。
+
+## 生成される Lean の定義
+
+宣言の名前は、`Subject` 名前空間の名前になります。たとえば `rule lend` からは `Subject.lend` が生成されます。
+
+- `rule`: 関数です。`where` の条件は、証明を受け取る引数になります。
+- `event`: レコード型です。`Subject.BookLent.Data` のような、フィールドだけを持つ型も生成されます。
+- `transition` と `action`: 状態 `Saniwa.Model.World` を受け取り、次の状態を `Option` で返す関数です。操作が起こらない場合の結果は `none` です。イベントを適用する操作は、履歴 `Subject.History` も受け取って返します。
+- `invariant`: `Bool` を返す関数です。
+- `claim`: `Claim` 名前空間の命題です。
+- `history`: 構造体 `Subject.History` です。
+- `on`: 状態を更新する関数です。`Subject.BookLent.apply` がその例です。
+- `group`・`basis`・出典の宣言: 定義は生成されません。
+
+`Saniwa/Lemmas.lean` には、生成される定義が使う集合・Map・期間の補題があります。`import Saniwa.Lemmas` で利用します。
+
+## 主張の証明の確認
+
+`#check_claims` は、型が主張の命題である定理を探すコマンドです。検索の対象は、現在のファイルと import したモジュールです。上の主張の証明は、`Claim.«A book that is not on the shelf is not available»` 型の定理です。
+
+結果は次のとおりです。
+
+- `proved`: `propext`・`Quot.sound`・`Classical.choice` 以外の公理を使わない証明があります。
+- `not proved`: `proof pending` の主張に証明がありません。情報として表示されます。
+- 証明のない `proof external` の主張は、エラーになります。
+- 見つかった証明がすべて `sorry` を使う主張は、エラーになります。
+- 受け付けられる証明がなく、`sorry` を使わない証明がほかの公理を使う場合もエラーです。
+
+`proof pending` と `proof external` の違いは、証明がない場合の扱いです。`external` は、モデルの外の定理が主張を証明するという宣言です。`pending` は、証明が未完成であるという宣言です。
+
+## JSON の出力
+
+`#saniwa_ir` は、文字列で指定したパスに JSON ファイルを書き出すコマンドです。ファイルは `fns`・`actions`・`invariants` の3つの配列を持ちます。それぞれ `rule`・`action`・`invariant` を表します。`transition` の手順は、その `transition` を実行する `action` の中に展開されます。根拠の内容は、モデルが参照する位置に埋め込まれます。
+
+この JSON は、[中間表現](../ir.md)が定義する `saniwa.ir` 形式とは別のものです。`format` と `version` のキーがなく、キーの名前やノードの種類も異なります。コマンドがエラーにするモデルと出力に含まれない内容は、[制限事項](limitations.md)を参照してください。

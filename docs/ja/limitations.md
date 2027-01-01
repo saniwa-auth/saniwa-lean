@@ -1,0 +1,67 @@
+# 制限事項
+
+[English](../limitations.md) | 日本語
+
+この文書では、saniwa-lean がまだ対応していないことを説明します。扱うのは、プロジェクトの対応範囲・言語・検査・出力の制限です。
+
+## 対応範囲
+
+- 動作する OpenID Provider はなく、そのコード生成もありません。
+- OpenID Connect と OAuth の標準仕様に基づく規則は、リポジトリにありません。これらのプロトコルに関する証明もありません。
+- この言語は開発中であり、構文が変わる可能性があります。
+
+## 言語の制限
+
+### 通常の Lean で書く定義
+
+型・状態・外部関数は、saniwa-lean の構文では宣言できません。これらは通常の Lean で `Saniwa.Model` 名前空間に定義し、モデルより前に import します。
+
+- 型: `structure` か `inductive` で定義します。
+- 状態: 構造体 `Saniwa.Model.World` です。各フィールドが状態変数になります。
+- 外部関数: `opaque` で宣言する定数です。
+
+状態変数の型には、`Int`・`Bool`・`Option`・`Saniwa.Model.Set`・`Saniwa.Model.Map` と `Saniwa.Model` の型を使えます。定義の例は `Tests/Vocabulary.lean` にあります。
+
+### 対応していない記述
+
+- `transition` の引数には条件を付けられません。
+- `where` の条件を持つ `rule` は、`action`・`invariant`・`claim` から呼び出せません。
+- 再帰する宣言は記述できません。
+- モデルに書ける `history` の宣言は1つだけです。
+- 2つ以上の値を持つ場合は、`match` で扱えません。
+
+## 検査の制限
+
+### 不変条件と主張
+
+`invariant` は、宣言しただけでは証明されません。saniwa-lean は条件を表す定義を生成するだけで、アクションが条件を保つかは検査しません。主張の証明も自動では作成しません。
+
+### 出典の引用文
+
+saniwa-lean は、引用文と原文を自動で照合しません。`verified` の値は、引用文を照合したかどうかについての作者の申告です。
+
+## 出力の制限
+
+### `#saniwa_ir` がエラーにするモデル
+
+次のいずれかを含むモデルでは、コマンドがエラーになります。
+
+- `where` の条件を持つ `rule` と、それを呼び出す `rule`
+- `records` を持つ `rule`
+- 引数・戻り値・式にイベントの型を含む `rule`
+- イベントを適用する `action`。`run` した `transition` での適用も含みます
+- `records` を持つ `rule` の結果を `match` する `action`。`run` した `transition` 内の `match` も含みます
+- `happened` を使う `invariant`
+- `actor`・`document`・`requirement`・`design_decision` の宣言
+
+### 出力に含まれない内容
+
+- 主張
+- `event`・`on`・`history`・`group` の宣言
+- 型の定義・状態変数と初期値・外部関数の宣言
+- どの `action` も実行しない `transition`
+
+### 中間表現
+
+- モデルを[中間表現](../ir.md)の形式に変換する処理はありません。`Saniwa/Ir/` にあるのは、この形式の型定義・JSON の読み書き・参照の検査です。
+- 形式のバージョンは `0` です。バージョン番号を変えずに形式が変わる可能性があります。
