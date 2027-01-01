@@ -1,5 +1,6 @@
 import Lean.Meta.Constructions.CasesOn
 import Lean.Meta.Constructions.RecOn
+import Saniwa.Load
 import Saniwa.Preservation.Spec
 import Saniwa.Preservation.Tactic
 open Lean Elab Command Meta
@@ -13,10 +14,11 @@ private def synchronous {α : Type} (x : TermElabM α) : CommandElabM α :=
     (fun o => ((Elab.async.set o false).setBool `linter.unusedSimpArgs false).setBool
       `debug.skipKernelTC false) x
 
-private def define (goal : Goal) : TermElabM Unit :=
+private def define (goal : Goal) : TermElabM Unit := do
   addDecl <| .defnDecl
     { name := goal.name, levelParams := [], type := mkSort Level.zero, value := goal.statement,
       hints := .abbrev, safety := .safe }
+  enableRealizationsForConst goal.name
 
 private def isCurrent (env : Environment) (goal : Goal) : Bool :=
   match env.find? goal.name with
@@ -51,6 +53,8 @@ elab "#model_obligations" : command => do
       [{ name := reachableName, type := spec.reachableType, ctors := spec.ctors }] false
     mkCasesOn reachableName
     mkRecOn reachableName
+    enableRealizationsForConst reachableName
+    for ctor in spec.ctors do enableRealizationsForConst ctor.name
     return spec.all.size
   logInfo s!"generated {count} obligations and the predicate {reachableName}"
 
