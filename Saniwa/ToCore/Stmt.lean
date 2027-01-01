@@ -97,7 +97,8 @@ def bindValue (bound : Core.Binder) (value : Core.Expr) : Core.Bind :=
 def writable (ctx : Ctx) (ref : Syntax) (name : String) : M Ty := do
   let env ← getEnv
   let some found := lookupName env ctx ref name
-    | throwErrorAt ref s!"undefined state variable: {name}"
+    | awaitValue ref name
+      throwErrorAt ref s!"undefined state variable: {name}"
   unless (stateTy env name).isSome do
     throwErrorAt ref s!"{name} is not a state variable, so it cannot be updated"
   return found.ty
@@ -109,7 +110,9 @@ def claimWrite (ref : Syntax) (path : Path) (v : String) : M Path := do
 
 partial def trStmts (ctx : Ctx) (path : Path) : List Syntax → M (Array Core.Stmt)
   | [] => return #[]
-  | st :: rest => withRef st do
+  | st :: rest => surveyed (do
+        surveyParts (fun part => discard <| tr ctx none part) st
+        trStmts ctx path rest) <| withRef st do
     let env ← getEnv
     let k := st.getKind
     let last (what : String) : M Unit := do
@@ -150,12 +153,14 @@ partial def trStmts (ctx : Ctx) (path : Path) : List Syntax → M (Array Core.St
       unless ctx.caps.apply do throwErrorAt st "\"apply\" is allowed only in a transition"
       let name := nameOf st[1]
       let some value := lookupName env ctx st[1] name
-        | throwErrorAt st[1] s!"undefined name: {name}"
+        | awaitValue st[1] name
+          throwErrorAt st[1] s!"undefined name: {name}"
       let .named event := value.ty
         | throwErrorAt st[1] "\"apply\" takes the value of an event that happened"
       unless (eventOf env event).isSome do
         throwErrorAt st[1] "\"apply\" takes the value of an event that happened"
       unless handles env event do
+        requireHandler st event
         if (← get).failedHandlers.contains event then
           throwErrorAt st[1]
             s!"this declaration is not checked, because the definition of on {event} has an error"
@@ -242,7 +247,8 @@ where
     let head := st[1]
     let name := nameOf head
     let some t := transitionOf env name
-      | throwErrorAt head s!"undefined transition: {name}"
+      | await { key := .fn name, ref := head }
+        throwErrorAt head s!"undefined transition: {name}"
     unless path.written.isEmpty && !path.hooked do
       throwErrorAt st "no statement that updates a state variable is allowed before \"run\""
     let args := st[3].getSepArgs

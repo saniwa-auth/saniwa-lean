@@ -9,7 +9,7 @@ This page describes the repository layout. It also explains what the build, the 
 - `Saniwa/`: the implementation of the language
   - `Lex.lean`, `Grammar.lean`, `Grammar/`, `Layout.lean`: syntax and indentation rules
   - `Syntax.lean`, `Load.lean`: commands, and loading of model files
-  - `Deps.lean`, `Env.lean`, `State.lean`: registration of declarations and the order of processing
+  - `Deps.lean`, `Wait.lean`, `Env.lean`, `State.lean`: registration of declarations and the order of processing
   - `ToCore.lean`, `ToCore/`, `Core.lean`, `Core/`: checks on declarations and the internal representation
   - `Emit.lean`, `Emit/`, `Events.lean`, `Obligation.lean`: generation of Lean definitions and proofs of parameter conditions
   - `Prelude.lean`, `Outcome.lean`, `Lemmas.lean`: types that generated definitions use, and lemmas for proofs

@@ -37,6 +37,7 @@ def storedTy (stx : Syntax) : M Ty := do
       throwErrorAt stx s!"a declared type, value, or state variable cannot contain an event: {n}"
     if n == "World" then throwErrorAt stx "World is the state, so it cannot be used as a type here"
     unless (typeDeclOf env n).isSome do
+      if ← surveying then continue
       unless ← hasInstances n do
         throwErrorAt stx s!"{n} has no Inhabited and DecidableEq instances, so it cannot be used here"
   return ty
@@ -144,6 +145,7 @@ def trValue (d : Syntax) : M Core.Decl := do
 
 def trState (d : Syntax) : M Core.Decl := do
   let env ← getEnv
+  modify fun s => { s with hidden := d[1].getArgs.toList.map fun line => nameOf line[0] }
   if hasStateBlock env then throwErrorAt d[0] "only one state block is allowed"
   if env.contains (modelName "World") then
     throwErrorAt d[0] "World is already defined. A model has either a handwritten World or one state block"

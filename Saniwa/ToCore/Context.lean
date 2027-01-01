@@ -1,5 +1,6 @@
 import Saniwa.Core
 import Saniwa.Env
+import Saniwa.Wait
 open Lean Elab Command
 
 namespace Saniwa.ToCore
@@ -16,6 +17,7 @@ structure Caps where
   apply : Bool := false
   additional : Bool := false
   closed : Bool := false
+  claim : Bool := false
 
 def Caps.value : Caps := { closed := true }
 
@@ -33,7 +35,7 @@ def Caps.handler : Caps := { state := true, reservesStateNames := true }
 def Caps.invariant (happened : List String) : Caps :=
   { state := true, reservesStateNames := true, happened }
 
-def Caps.claim : Caps := { state := true }
+def Caps.forClaim : Caps := { state := true, claim := true }
 
 def Caps.additionalUpdates (caps : Caps) : Caps :=
   { caps with also := false, apply := false, additional := true }
@@ -49,9 +51,14 @@ structure St where
   hookTy : Option Ty := none
   failedHandlers : List String := []
   failed : List String := []
-  awaited : List String := []
+  outlook : Outlook := {}
+  missing : IO.Ref (Array Awaited)
+  self : Option String := none
+  inEvent : Bool := false
+  hidden : List String := []
+  constants : List String := []
 
-initialize awaitedCallId : InternalExceptionId ← registerInternalExceptionId `Saniwa.awaitedCall
+initialize awaitId : InternalExceptionId ← registerInternalExceptionId `Saniwa.await
 
 abbrev M := StateT St CommandElabM
 
@@ -66,11 +73,28 @@ inductive Constant where
   | extern (ty : Ty)
   | value (ty : Ty)
 
+def surveying : M Bool := return (← get).outlook.survey
+
+def await (a : Awaited) : M Unit := do
+  let s ← get
+  if s.outlook.waits (← getEnv) a then
+    s.missing.modify (·.push a)
+    unless s.outlook.survey do throw (.internal awaitId)
+
+def awaitValue (ref : Syntax) (name : String) : M Unit := do
+  unless (← get).hidden.contains name do
+    await { key := .value name, ref, ctor := some (name, .value name) }
+
+def awaitType (ref : Syntax) (name : String) : M Unit := await { key := .type name, ref }
+
+def awaitCall (ref : Syntax) (name : String) : M Unit :=
+  await { key := .fn name, ref, ctor := some (name, .callable name) }
+
 def complain (ref : Syntax) (msg : String) : M Unit := do
-  unless (← leanOnly) do throwErrorAt ref msg
+  unless (← leanOnly) || (← surveying) do throwErrorAt ref msg
 
 def requireSound (ref : Syntax) (name : String) : M Unit := do
-  if (← get).failed.contains name then
+  if (← get).failed.contains name && !(← surveying) then
     throwErrorAt ref
       s!"this declaration is not checked, because the definition of {name} has an error"
 

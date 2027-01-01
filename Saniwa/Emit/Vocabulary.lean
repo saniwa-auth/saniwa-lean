@@ -71,7 +71,7 @@ private def wellFormedOf (ref : Syntax) (name : String) (charset : Option Text.C
     | none => pure (mkCIdent ``Option.none : Term)
   let plain ← `($(mkCIdent ``Saniwa.Text.wellFormed) $charsetTerm $lengthTerm $value)
   let body ← if uri then
-      `($plain && !(($value).isEmpty) && $(mkCIdent ``Saniwa.Text.isUri) $value)
+      `($plain && $(mkCIdent ``Saniwa.Text.isUri) $value)
     else pure plain
   let id := mkIdentFrom (Env.nameIdent ref) (`_root_ ++ full) (canonical := true)
   let cmd ← `(command| def $id:ident ($param : $(mkCIdent (Env.modelName name))) :

@@ -1,4 +1,5 @@
 import Saniwa.ToCore.Forms
+import Saniwa.ToCore.Requires
 open Lean Elab Command
 
 namespace Saniwa.ToCore
@@ -26,7 +27,11 @@ def trName (ctx : Ctx) (want : Option Ty) (x : Ident) : M Core.Expr := do
     expect x want e.ty
     return e
   if rest.isEmpty then
-    match constantOf env want head with
+    let found := constantOf env want head
+    -- A state variable with this name, declared later, would change the meaning of the claim.
+    if ctx.caps.claim && (found matches some (.ctor ..) | some (.extern ..)) then
+      modify fun s => { s with constants := head :: s.constants }
+    match found with
     | some (.ctor n payload) =>
       if payload.isSome then complain x s!"{head} needs a value. Write {head}(...)"
       return .ctor { ty := .named n, ref := x } n head none
@@ -43,6 +48,7 @@ def trName (ctx : Ctx) (want : Option Ty) (x : Ident) : M Core.Expr := do
       expect x want t
       return .const { ty := t, ref := x } head
     | none => pure ()
+  awaitValue x head
   if ctx.caps.closed && (stateTy env head).isSome then
     throwErrorAt x s!"a value cannot read the state variable {head}"
   requireSound x head
@@ -65,7 +71,15 @@ def trFailure (errTy : Ty) (v : Ident) : M Core.Expr := do
       s!"{n} has no failure value {name}. The allowed values are {", ".intercalate (cs.map (·.1))}"
     return .raw { ty := errTy, ref := mkIdent (modelName n ++ Name.mkSimple name) } name none
 
+mutual
+
 partial def tr (ctx : Ctx) (want : Option Ty) (stx : TSyntax `sx) : M Core.Expr :=
+  surveyed (do
+      surveyParts (fun part => discard <| tr ctx none part) stx
+      return .raw { ty := want.getD .bool, ref := stx } "" none) <|
+    trExpr ctx want stx
+
+partial def trExpr (ctx : Ctx) (want : Option Ty) (stx : TSyntax `sx) : M Core.Expr :=
   withRef stx do
   let env ← getEnv
   match stx with
@@ -189,7 +203,7 @@ where
       | throwErrorAt raw s!"a string is a value of a declared identifier or text type, but this position needs {Core.showTy needed}"
     match decl.shape with
     | .identifier => pure ()
-    | .text charset length _ =>
+    | .text charset length uri =>
       unless value.isEmpty do
         if let some c := charset then
           unless Text.inCharset charset value do
@@ -197,6 +211,8 @@ where
         if let some (min, max) := length then
           unless Text.inLength length value do
             throwErrorAt raw s!"{value.quote} has {value.length} characters, but {decl.name} needs {min}..{max}"
+        if uri && !Text.isUri value then
+          throwErrorAt raw s!"{value.quote} is not a URI, but {decl.name} needs a URI"
     | _ =>
       throwErrorAt raw s!"a string is a value of a declared identifier or text type, but this position needs {Core.showTy needed}"
     return .text { ty := needed, ref := raw } value
@@ -287,7 +303,9 @@ where
     if name == "happened" then
       arity 1
       let event := args[0]!.raw[0].getId.toString (escape := false)
+      requireSealed args[0]!.raw[0] event
       unless ctx.caps.happened.contains event do
+        if (historyEvents env).isEmpty then requireHistory f
         throwErrorAt f
           s!"\"happened\" is used only inside an invariant, on an event listed in history: {event}"
       expect f want (.set (.named event))
@@ -311,7 +329,7 @@ where
         | none => match externOf env name with
           | some (ps, r) => pure (ps, r, false, false)
           | none =>
-            if (← get).awaited.contains name then throw (.internal awaitedCallId)
+            awaitCall f name
             throwErrorAt f s!"undefined rule or function: {name}"
     if ctx.caps.closed then
       if (externalOf env name).isSome then
@@ -338,13 +356,16 @@ where
     let env ← getEnv
     let head : Ident := ⟨raw[0]⟩
     let name := nameOf head
+    requireSealed head name
     if let some e := eventOf env name then
       unless ctx.caps.makes == some e.maker do
         throwErrorAt head
           s!"only {e.maker} can create {name}. Take the result of {e.maker} and pass it in"
     if (typeDeclOf env name).any (fun t => !(t.shape matches .record ..)) then
       throwErrorAt head s!"{name} is not a record type"
-    if (recordFields env name).isNone then requireSound head name
+    if (recordFields env name).isNone then
+      awaitType head name
+      requireSound head name
     let some fields := recordFields env name
       | throwErrorAt head s!"undefined record type: {name}"
     expect head want (.named name)
@@ -364,14 +385,19 @@ where
       complain head s!"{name} is missing fields: {", ".intercalate missing}"
     return .record { ty := .named name, ref := raw } name values
 
+end
+
 def tyOfName (i : Syntax) : M Ty := do
   let env ← getEnv
   match nameOf i with
   | "Int" => return .int
   | "Bool" => return .bool
   | n =>
+    requireSealed i n
     if (recordFields env n).isSome || (ctorsOf env n).isSome then return .named n
+    awaitType i n
     requireSound i n
+    if ← surveying then return .named n
     throwErrorAt i s!"undefined type: {n}"
 
 partial def tyOf (stx : Syntax) : M Ty := do

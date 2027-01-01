@@ -52,7 +52,7 @@ private def brokenName (source : String) : Option String :=
   let rest := (text.drop first.length).toString
   if first == "basis" || first == "claim" || sourceWords.contains first then none
   else if first == "state" then some stateBlockLabel
-  else if first == "on" then (leadingName rest).map fun event => (Deps.Key.handler event).label
+  else if first == "on" then (leadingName rest).map fun event => (Key.handler event).label
   else if first == "attacker" then
     leadingName (rest.trimAsciiStart.drop "action".length).toString
   else leadingName rest

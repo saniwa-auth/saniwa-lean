@@ -1,3 +1,5 @@
+import Saniwa.Uri
+
 namespace Saniwa.Text
 
 inductive Charset where
@@ -30,7 +32,5 @@ def inLength (length : Option (Nat × Nat)) (value : String) : Bool :=
 
 def wellFormed (charset : Option Charset) (length : Option (Nat × Nat)) (value : String) : Bool :=
   inCharset charset value && inLength length value
-
-opaque isUri : String → Bool
 
 end Saniwa.Text

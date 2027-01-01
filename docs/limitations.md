@@ -51,23 +51,6 @@ When one line of `require` joins a condition that has a basis and a condition th
 
 Declaring an `invariant` does not prove it. saniwa-lean only generates a definition of the condition, and does not check that actions preserve it. It does not create proofs of claims either.
 
-### URI syntax of strings
-
-saniwa-lean does not check the URI syntax of a string literal.
-
-The function `wellFormed` of a `text` type with the `uri` condition has a known problem. When you run it, it returns `false` for every value, including valid URIs. Proofs are not affected.
-
-### Declarations that are reported as undefined
-
-A correct model can fail with `undefined name` in the following two cases. To avoid the error, declare the constant earlier.
-
-- A transition passes a constant to `also(...)`, and the constant is declared after the `state` block.
-- A `union` has a case named `happened`. A declaration uses a constant in the value of that case, as in `happened(limit)`, and the constant is declared later.
-
-### Claims and names from another file
-
-Suppose that two `load_model` commands read two files. A claim in the first file has a variable, and the second file declares a constant or a state variable with the same name. saniwa-lean does not report this. The claim still treats the name as a variable and covers all of its values.
-
 ### Quotes from sources
 
 saniwa-lean does not compare a quote with the original document. The value of `verified` is the author's statement of whether the quote was compared.

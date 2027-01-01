@@ -9,7 +9,7 @@
 - `Saniwa/`: 言語の実装
   - `Lex.lean`・`Grammar.lean`・`Grammar/`・`Layout.lean`: 構文とインデントの規則
   - `Syntax.lean`・`Load.lean`: コマンドとモデルのファイルの読み込み
-  - `Deps.lean`・`Env.lean`・`State.lean`: 宣言の登録と処理順の管理
+  - `Deps.lean`・`Wait.lean`・`Env.lean`・`State.lean`: 宣言の登録と処理順の管理
   - `ToCore.lean`・`ToCore/`・`Core.lean`・`Core/`: 宣言の検査と内部表現
   - `Emit.lean`・`Emit/`・`Events.lean`・`Obligation.lean`: Lean の定義の生成と引数の条件の証明
   - `Prelude.lean`・`Outcome.lean`・`Lemmas.lean`: 生成した定義が使う型と証明用の補題

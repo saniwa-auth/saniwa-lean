@@ -19,6 +19,7 @@ structure Local where
   reserved : List String := []
   used : List String := []
   variables : List (String × String) := []
+  constants : List (String × String) := []
   deriving Inhabited
 
 initialize localExt : EnvExtension Local ← registerEnvExtension (pure {})
@@ -84,48 +85,56 @@ private def requireUnclaimed (d : Core.Decl) : CommandElabM Unit := do
     if let some (_, title) := l.variables.find? (·.1 == name) then
       throwErrorAt ref
         s!"the claim \"{title}\" uses {name} as one of its variables. Declare {name} before the claim"
+    if d matches .state .. then
+      if let some (_, title) := l.constants.find? (·.1 == name) then
+        throwErrorAt ref
+          s!"the claim \"{title}\" uses {name} as a constant. Declare {name} before the claim"
 
-def ready (d : Syntax) : CommandElabM Bool := do
-  let failed := (← getLocal).failed
-  let core ← ToCore.decl d (Deps.failedHandlers failed) (failed := failed)
+def register (core : Core.Decl) (claimConstants : List String) : CommandElabM Bool := do
   requireUnclaimed core
   let done ← Emit.decl core
   if done then
     Env.register core
     if let .claim _ title _ _ vars .. := core then
       modifyLocal fun l =>
-        { l with variables := vars.toList.map (fun v => (v.name, title)) ++ l.variables }
+        { l with
+          variables := vars.toList.map (fun v => (v.name, title)) ++ l.variables
+          constants := claimConstants.map (·, title) ++ l.constants }
   return done
 
-def process (id : Nat) (s : Deps.Summary) : CommandElabM Unit := do
-  modifyQueue (·.settle id)
+def request (id : Nat) (forced : Bool := false) : CommandElabM ToCore.Request := do
+  let l ← getLocal
+  let some e := l.queue.entries[id]? | throwError "internal error: unknown declaration"
+  return {
+    decl := e.decl, outlook := l.queue.outlook id forced, failed := l.failed
+    failedHandlers := Deps.failedHandlers l.failed }
+
+def process (id : Nat) (forced : Bool := false) : CommandElabM Unit := do
+  let some e := (← getLocal).queue.entries[id]? | return
+  let waiting ← IO.mkRef (none : Option Awaited)
   let done ← IO.mkRef false
-  withLogging (withRef s.decl do done.set (← ready s.decl))
-  unless ← done.get do
-    if let some label := s.shape.label? then
-      modifyLocal fun l => { l with failed := label :: l.failed }
+  withLogging (withRef e.decl do
+    match ← ToCore.attempt (← request id forced) with
+    | .waiting needed => waiting.set (some needed)
+    | .done core claimConstants => done.set (← register core claimConstants))
+  if let some needed ← waiting.get then modifyQueue (·.park id needed)
+  else
+    unless ← done.get do
+      if let some label := e.shape.label? then
+        modifyLocal fun l => { l with failed := label :: l.failed }
+    modifyQueue (·.settle id)
 
-def trialError (s : Deps.Summary) (awaited : List String) : CommandElabM (Option Exception) := do
-  try
-    discard <| ToCore.decl s.decl (Deps.failedHandlers (← getLocal).failed) awaited
-    return none
-  catch e => return some e
-
-def findAsCtor (seen : Deps.Seen) (accept : Option Exception → Bool) :
-    CommandElabM (Option (Nat × Deps.Summary)) := do
-  let found ← ((← getLocal).queue.ctorWaits seen).findM? fun (_, s, awaited) =>
-    return accept (← trialError s awaited)
-  return found.map fun (id, s, _) => (id, s)
-
-def needsAwaitedCall : Option Exception → Bool
-  | some (.internal id _) => id == ToCore.awaitedCallId
-  | _ => false
+-- A handwritten definition can appear between two declarations, so no declaration announces it.
+def wakeDefined : CommandElabM Unit := do
+  let env ← getEnv
+  let found := (← getLocal).queue.waiters.keys.filter (·.isDefined env)
+  unless found.isEmpty do modifyQueue (found.foldl Deps.Queue.wake)
 
 partial def drain : CommandElabM Unit := do
-  let seen ← Deps.observe
-  let ready := (← getLocal).queue.next seen
-  let some (id, s) ← if ready.isSome then pure ready else findAsCtor seen Option.isNone | return
-  process id s
+  Env.cacheImportedCtors
+  wakeDefined
+  let some id := (← getLocal).queue.ready.min? | return
+  process id
   drain
 
 def announce (decls : Array Syntax) : CommandElabM Nat := do
@@ -175,17 +184,40 @@ def submit (id : Nat) (d : Syntax) : CommandElabM Unit := do
     modifyQueue (·.enqueue id)
     drain
 
+private def needsOf (id : Nat) : CommandElabM (List Awaited) := do
+  let found ← ToCore.survey (← request id)
+  let blocked := (← getLocal).queue.entries[id]?.bind (·.blocked)
+  return found.toList ++ blocked.toList
+
+private def findParked (accept : Nat → Awaited → CommandElabM Bool) : CommandElabM (Option Nat) := do
+  let q := (← getLocal).queue
+  q.pending.findM? fun id => do
+    let some blocked := q.entries[id]?.bind (·.blocked) | return false
+    accept id blocked
+
+private def noLongerWaits (id : Nat) (blocked : Awaited) : CommandElabM Bool :=
+  return !((← getLocal).queue.outlook id false).waits (← getEnv) blocked
+
+private def waitsOnlyForHandlers (id : Nat) (blocked : Awaited) : CommandElabM Bool := do
+  unless blocked.key.weak do return false
+  return (← needsOf id).all (·.key.weak)
+
+private def overdue (id : Nat) (blocked : Awaited) : CommandElabM Bool := do
+  let coming := ((← getLocal).queue.outlook id false).coming
+  let late (a : Awaited) : Bool := a.key.weak || (a.untilEnd && !coming a.key)
+  unless late blocked do return false
+  return (← needsOf id).all late
+
 partial def relax : CommandElabM Unit := do
-  let seen ← Deps.observe
-  if let some (id, s) ← findAsCtor seen (!needsAwaitedCall ·) then process id s
-  else
-    if let some (id, s, dropped) := (← getLocal).queue.relax seen then
-      modifyLocal fun l => { l with failed := dropped.map (·.label) ++ l.failed }
-      process id s
-    else
-      let some (id, s) := (← getLocal).queue.overdue seen | return
-      process id s
   drain
+  if let some id ← findParked noLongerWaits then process id
+  else if let some id ← findParked waitsOnlyForHandlers then
+    let dropped := (← needsOf id).map (·.key.label)
+    modifyLocal fun l => { l with failed := dropped ++ l.failed }
+    process id
+  else
+    let some id ← findParked overdue | return
+    process id (forced := true)
   relax
 
 def unsealed (l : Local) : CommandElabM (List (String × Syntax × String)) := do
@@ -198,10 +230,19 @@ def unsealed (l : Local) : CommandElabM (List (String × Syntax × String)) := d
 private def noMaker (event : String) (ref : Syntax) (maker : String) : String :=
   (Deps.Stuck.noMaker ref event maker).message
 
+private def stuckDeclarations : CommandElabM (List Deps.Stuck) := do
+  let l ← getLocal
+  let rows ← l.queue.pending.filterMapM fun id => do
+    let some e := l.queue.entries[id]? | return none
+    return some (e, ← needsOf id)
+  let env ← getEnv
+  return Deps.leftovers rows (fun n => (Env.eventOf env n).map (·.maker))
+    (fun n => (l.queue.events.find? (·.2.1 == n)).map (·.2.2)) l.failed
+
 def finish : CommandElabM Local := do
   relax
   let l ← getLocal
-  let stuck := l.queue.leftovers (← Deps.observe) l.failed
+  let stuck ← stuckDeclarations
   for s in stuck do
     logErrorAt s.ref s.message
   let reported := stuck.filterMap fun
@@ -227,16 +268,23 @@ def separately (load : CommandElabM Local) : CommandElabM Unit := do
   let outer ← getLocal
   modifyLocal fun _ => {
     failed := outer.failed
+    variables := outer.variables
+    constants := outer.constants
     reserved := outer.queue.waiting.filterMap (·.shape.name?) ++ outer.reserved
     used := outer.marks.toList.map (·.1) ++ outer.used }
   try
     let inner ← load
     modifyLocal fun _ =>
-      { outer with failed := inner.failed, used := inner.marks.toList.map (·.1) ++ outer.used }
+      { outer with
+        failed := inner.failed
+        variables := inner.variables
+        constants := inner.constants
+        used := inner.marks.toList.map (·.1) ++ outer.used }
   catch e =>
     modifyLocal fun _ => outer
     throw e
   reportClashes
+  modifyQueue (·.wakeAll)
   drain
 
 syntax (name := saniwaCommand) saniwaDecl : command
@@ -250,7 +298,7 @@ def markUnparsed (name : Option String) : CommandElabM Unit :=
     markUnparsed <|
       if isNamed d && (nameIdent d).isIdent then some (declName d)
       else if d.getKind == ``saniwaState then some stateBlockLabel
-      else if d.getKind == ``saniwaOn && d[1].isIdent then some (Deps.Key.handler (nameOf d[1])).label
+      else if d.getKind == ``saniwaOn && d[1].isIdent then some (Key.handler (nameOf d[1])).label
       else none
   else submit (← announce #[d]) d
 
@@ -279,12 +327,12 @@ private partial def openRefs : Json → List String
   | .arr a => a.toList.flatMap openRefs
   | _ => []
 
-private def describeWaiting (s : Deps.Summary) : String :=
-  match s.shape.label? with
+private def describeWaiting (e : Deps.Entry) : String :=
+  match e.shape.label? with
   | some label => label
   | none =>
-    if s.decl.getKind == ``saniwaClaim then s!"claim \"{claimName s.decl}\""
-    else atomText s.decl[0]
+    if e.decl.getKind == ``saniwaClaim then s!"claim \"{claimName e.decl}\""
+    else atomText e.decl[0]
 
 private def requireNothingWaiting (refusal : String) : CommandElabM Unit := do
   let waiting := (← getLocal).queue.waiting

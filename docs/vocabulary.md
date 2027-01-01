@@ -83,7 +83,7 @@ A `text` type can have the conditions `charset`, `length`, and `uri`. Each condi
 
 Every text type `T` has a function `T.wellFormed`. The function checks whether a value from outside meets the conditions.
 
-Lean does not define the URI syntax. For a `uri` type, `wellFormed` therefore calls an opaque function, and a proof cannot evaluate it. An empty value is never a URI.
+A URI follows the `URI` rule of RFC 3986, section 3. The scheme is required, so a relative reference is not a URI. A fragment is allowed. `wellFormed` is an ordinary definition, so a proof can evaluate it. An empty value is never a URI.
 
 ## Constants and choices
 
@@ -233,7 +233,7 @@ A model has either one state block or a handwritten `World`.
 
 A string such as `"staff"` is a value of an `identifier` type or a `text` type. The position of the string decides its type. In `reader = "staff"` and in `"staff" = reader`, the type of `reader` decides it. `"a" = "b"` is not valid, because neither side has a known type.
 
-A string of a `text` type must meet the `charset` and `length` conditions. An empty string means "no value", so the conditions do not apply to it. The URI syntax of a string is not checked.
+A string of a `text` type must meet the `charset`, `length`, and `uri` conditions. An empty string means "no value", so the conditions do not apply to it.
 
 ## Missing map keys
 
