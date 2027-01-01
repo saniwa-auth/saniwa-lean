@@ -21,6 +21,21 @@ def ruleId : Parser := { fn := ruleIdFn }
 @[combinator_parenthesizer ruleId] def ruleId.parenthesizer : Parenthesizer :=
   Parenthesizer.visitToken
 
+def docIdFn : ParserFn := fun c s =>
+  let start := s.pos
+  let s := takeWhileFn idChar c s
+  if s.hasError then s
+  else if s.pos == start || (c.extract start s.pos).contains '/' || !(c.get start).isAlpha then
+    (s.setPos start).mkError "a document ID (a word that starts with a letter and has no /)"
+  else mkNodeToken `Saniwa.docId start true c s
+
+def docId : Parser := { fn := docIdFn }
+
+@[combinator_formatter docId] def docId.formatter : Formatter :=
+  Formatter.visitAtom `Saniwa.docId
+@[combinator_parenthesizer docId] def docId.parenthesizer : Parenthesizer :=
+  Parenthesizer.visitToken
+
 -- Trailing parsers do not index identifiers as keywords, so register under `ident` too.
 def wordAnd : Parser := nonReservedSymbol "and" true
 def wordIs : Parser := nonReservedSymbol "is" true

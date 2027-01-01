@@ -1,4 +1,5 @@
 import Lean
+import Saniwa.Core.Sources
 open Lean
 
 namespace Saniwa
@@ -362,13 +363,14 @@ inductive Decl where
   | group (name : String) (vars : List String)
   | on (ref : Syntax) (event : String) (binder : Binder) (body : Array Stmt)
       (unchanged : List String)
+  | source (declared : Source)
   deriving Inhabited
 
 def Decl.stmts : Decl → Array Stmt
   | .transition d => Stmt.nested d.body
   | .action d => Stmt.nested d.body
   | .on _ _ _ body _ => Stmt.nested body
-  | .rule .. | .invariant .. | .claim .. | .event .. | .history .. | .group .. => #[]
+  | .rule .. | .invariant .. | .claim .. | .event .. | .history .. | .group .. | .source .. => #[]
 
 def Decl.roots (d : Decl) : Array Expr :=
   let own : Array Expr := match d with
@@ -378,7 +380,7 @@ def Decl.roots (d : Decl) : Array Expr :=
     | .action a => a.binds.flatMap Bind.exprs
     | .invariant _ _ _ formula _ => #[formula]
     | .claim _ _ _ _ _ premise conclusion => premise.exprs ++ conclusion.exprs
-    | .event .. | .history .. | .group .. | .on .. => #[]
+    | .event .. | .history .. | .group .. | .on .. | .source .. => #[]
   own ++ d.stmts.flatMap Stmt.exprs
 
 def Decl.exprs (d : Decl) : Array Expr := d.roots.flatMap Expr.subexprs

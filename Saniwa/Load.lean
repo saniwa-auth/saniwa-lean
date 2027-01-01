@@ -33,7 +33,7 @@ private def errorAt (ictx : InputContext) (pos : String.Pos.Raw) (msg : String) 
 
 private def headWords : List String :=
   ["rule", "basis", "claim", "transition", "action", "attacker", "invariant", "event", "history",
-    "group", "on"]
+    "group", "on"] ++ sourceWords
 
 private def wordsOf (s : String) : List String :=
   (s.splitToList Char.isWhitespace).filter (!·.isEmpty)
@@ -49,7 +49,7 @@ private def brokenName (source : String) : Option String :=
   let text := source.trimAsciiStart.toString
   let first := (wordsOf text).headD ""
   let rest := (text.drop first.length).toString
-  if first == "basis" || first == "claim" then none
+  if first == "basis" || first == "claim" || sourceWords.contains first then none
   else if first == "on" then (leadingName rest).map fun event => (Deps.Key.handler event).label
   else if first == "attacker" then
     leadingName (rest.trimAsciiStart.drop "action".length).toString
@@ -85,20 +85,29 @@ private partial def parseAll (ictx : InputContext) (pos : String.Pos.Raw) (found
   | none => parseAll ictx s.pos (found.push (.decl s.stxStack.back))
   | some e => parseAll ictx (nextHead ictx ws.pos) (found.push (.failed ws.pos s.pos e))
 
+private def submitLogged (id : Nat) (d : Syntax) : CommandElabM Unit :=
+  withLogging (withRef d (submit id d))
+
 private def declarations (ictx : InputContext) (pos : String.Pos.Raw) : CommandElabM Unit := do
   let items ← parseAll ictx pos #[]
-  let mut id ← announce <| items.filterMap fun
+  let decls := items.filterMap fun
     | .decl d => some d
     | .failed .. => none
+  let first ← announce decls
+  let mut id := first
   for item in items do
     if let .failed start .. := item then
       markUnparsed <| brokenName <|
         String.Pos.Raw.extract ictx.inputString start (nextHead ictx start)
+  let sources := ToCore.sourceOrder decls
+  for (ref, cycle) in sources.cycles do
+    logErrorAt ref s!"the \"under\" chain is circular: {", ".intercalate cycle}"
+  for i in sources.order do
+    if let some d := decls[i]? then submitLogged (first + i) d
   for item in items do
     match item with
     | .decl d =>
-      let current := id
-      withLogging (withRef d (submit current d))
+      unless isSourceKind d.getKind do submitLogged id d
       id := id + 1
     | .failed start at_ e =>
       let word := String.Pos.Raw.extract ictx.inputString start (nextHead ictx start)

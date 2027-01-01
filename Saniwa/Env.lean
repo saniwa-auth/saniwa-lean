@@ -137,6 +137,21 @@ def groupOf (env : Environment) (n : String) : Option (List String) := (registry
 
 def clashes (env : Environment) : List String := (registry env).clashes.toList
 
+def actorOf (env : Environment) (n : String) : Option Core.Actor := (registry env).actors[n]?
+
+def documentOf (env : Environment) (id : String) : Option Core.Document :=
+  (registry env).documents[id]?
+
+def requirementOf (env : Environment) (id : String) : Option Core.Requirement :=
+  (registry env).requirements[id]?
+
+def designDecisionOf (env : Environment) (id : String) : Option Core.DesignDecision :=
+  (registry env).designDecisions[id]?
+
+def requirementMandatory (env : Environment) (id : String) : Option Bool :=
+  (requirementOf env id).map <|
+    Core.mandatoryThrough (requirementOf env) (registry env).requirements.size
+
 def recordFields (env : Environment) (n : String) : Option (List (String × Ty)) :=
   ((eventOf env n).map (·.fields)) <|> fieldsOf env n
 

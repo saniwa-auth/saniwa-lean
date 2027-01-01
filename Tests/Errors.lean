@@ -209,11 +209,11 @@ error: the intermediate representation cannot express these declarations: loseBo
 isolated show_ir_after "Models/Inexpressible.lean"
 
 /--
-error: a subject file may contain only rule, basis, claim, transition, action, attacker, invariant, event, history, group, on. "def" is not allowed
+error: a subject file may contain only rule, basis, claim, transition, action, attacker, invariant, event, history, group, on, actor, document, requirement, design_decision. "def" is not allowed
 ---
-error: a subject file may contain only rule, basis, claim, transition, action, attacker, invariant, event, history, group, on. "#exit" is not allowed
+error: a subject file may contain only rule, basis, claim, transition, action, attacker, invariant, event, history, group, on, actor, document, requirement, design_decision. "#exit" is not allowed
 ---
-error: a subject file may contain only rule, basis, claim, transition, action, attacker, invariant, event, history, group, on. "register_requirement_ids" is not allowed
+error: a subject file may contain only rule, basis, claim, transition, action, attacker, invariant, event, history, group, on, actor, document, requirement, design_decision. "register_requirement_ids" is not allowed
 ---
 error: undefined name: other
 -/
