@@ -1,0 +1,2506 @@
+{"version": 0,
+ "types":
+ [{"name": "ReaderId",
+   "missing": {"value": "", "type": "ReaderId", "kind": "text"},
+   "kind": "identifier"},
+  {"name": "CopyId",
+   "missing": {"value": "", "type": "CopyId", "kind": "text"},
+   "kind": "identifier"},
+  {"name": "TicketId",
+   "missing": {"value": "", "type": "TicketId", "kind": "text"},
+   "kind": "identifier"},
+  {"uri": false,
+   "name": "ShelfCode",
+   "missing": {"value": "", "type": "ShelfCode", "kind": "text"},
+   "length": {"min": 3, "max": 8},
+   "kind": "text",
+   "charset": "unreserved",
+   "basis": "lending/shelf-code"},
+  {"uri": true,
+   "name": "HomePage",
+   "missing": {"value": "", "type": "HomePage", "kind": "text"},
+   "kind": "text",
+   "basis": "lending/home-page"},
+  {"uri": false,
+   "name": "Remark",
+   "missing": {"value": "", "type": "Remark", "kind": "text"},
+   "kind": "text"},
+  {"name": "Condition",
+   "missing": {"type": "Condition", "name": "Good", "kind": "variant"},
+   "kind": "enum",
+   "cases": ["Good", "Worn"]},
+  {"name": "LoanError",
+   "missing": {"type": "LoanError", "name": "Unavailable", "kind": "variant"},
+   "kind": "enum",
+   "cases": ["Unavailable", "Limit", "Held"]},
+  {"name": "CopyState",
+   "missing": {"type": "CopyState", "name": "Available", "kind": "variant"},
+   "kind": "union",
+   "cases":
+   [{"name": "Available"},
+    {"payload": {"name": "ReaderId", "kind": "named"}, "name": "Borrowed"}]},
+  {"name": "LabelError",
+   "missing": {"type": "LabelError", "name": "Unreadable", "kind": "variant"},
+   "kind": "union",
+   "cases":
+   [{"name": "Unreadable"},
+    {"payload": {"name": "ShelfCode", "kind": "named"}, "name": "Foreign"}]},
+  {"name": "Place",
+   "missing":
+   {"type": "Place",
+    "payload": {"value": "", "type": "ShelfCode", "kind": "text"},
+    "name": "Shelved",
+    "kind": "variant"},
+   "kind": "union",
+   "cases":
+   [{"payload": {"name": "ShelfCode", "kind": "named"}, "name": "Shelved"},
+    {"name": "Cart"}]},
+  {"name": "Desk",
+   "missing":
+   {"type": "Desk",
+    "kind": "record",
+    "fields":
+    [{"value": {"value": false, "kind": "bool"}, "name": "isOpen"},
+     {"value": {"value": 0, "kind": "int"}, "name": "hours"}]},
+   "kind": "record",
+   "fields":
+   [{"ty": {"kind": "bool"}, "name": "isOpen"},
+    {"ty": {"kind": "int"}, "name": "hours"}]},
+  {"name": "Slot",
+   "missing":
+   {"type": "Slot",
+    "payload":
+    {"type": "Desk",
+     "kind": "record",
+     "fields":
+     [{"value": {"value": false, "kind": "bool"}, "name": "isOpen"},
+      {"value": {"value": 0, "kind": "int"}, "name": "hours"}]},
+    "name": "Filled",
+    "kind": "variant"},
+   "kind": "union",
+   "cases":
+   [{"payload": {"name": "Desk", "kind": "named"}, "name": "Filled"},
+    {"name": "Empty"}]},
+  {"name": "Copy",
+   "missing":
+   {"type": "Copy",
+    "kind": "record",
+    "fields":
+    [{"value": {"type": "CopyState", "name": "Available", "kind": "variant"},
+      "name": "state"},
+     {"value": {"type": "Condition", "name": "Good", "kind": "variant"},
+      "name": "condition"},
+     {"value":
+      {"type": "Place",
+       "payload": {"value": "", "type": "ShelfCode", "kind": "text"},
+       "name": "Shelved",
+       "kind": "variant"},
+      "name": "place"},
+     {"value": {"value": 0, "kind": "int"}, "name": "visits"},
+     {"value": {"value": false, "kind": "bool"}, "name": "lost"},
+     {"value": {"kind": "none", "inner": {"name": "Remark", "kind": "named"}},
+      "name": "remark"},
+     {"value": {"seconds": 0, "kind": "duration"}, "name": "rest"},
+     {"value":
+      {"kind": "setLit",
+       "items": [],
+       "elem": {"name": "ShelfCode", "kind": "named"}},
+      "name": "tags"},
+     {"value":
+      {"value": {"kind": "int"},
+       "kind": "mapLit",
+       "key": {"name": "ReaderId", "kind": "named"},
+       "entries": []},
+      "name": "marks"}]},
+   "kind": "record",
+   "fields":
+   [{"ty": {"name": "CopyState", "kind": "named"}, "name": "state"},
+    {"ty": {"name": "Condition", "kind": "named"}, "name": "condition"},
+    {"ty": {"name": "Place", "kind": "named"}, "name": "place"},
+    {"ty": {"kind": "int"}, "name": "visits"},
+    {"ty": {"kind": "bool"}, "name": "lost"},
+    {"ty": {"kind": "option", "inner": {"name": "Remark", "kind": "named"}},
+     "name": "remark"},
+    {"ty": {"name": "Duration", "kind": "named"}, "name": "rest"},
+    {"ty": {"kind": "set", "elem": {"name": "ShelfCode", "kind": "named"}},
+     "name": "tags"},
+    {"ty":
+     {"value": {"kind": "int"},
+      "kind": "map",
+      "key": {"name": "ReaderId", "kind": "named"}},
+     "name": "marks"}]},
+  {"name": "Duration",
+   "missing": {"seconds": 0, "kind": "duration"},
+   "kind": "duration",
+   "basis": "lending/duration"}],
+ "transitions":
+ [{"usesHistory": false,
+   "uses": [],
+   "steps":
+   [{"scrutineeTy":
+     {"ok": {"name": "CopyId", "kind": "named"},
+      "kind": "result",
+      "err": {"name": "LabelError", "kind": "named"}},
+     "scrutinee":
+     {"name": "scanLabel",
+      "kind": "external",
+      "args": [{"name": "code", "kind": "local"}]},
+     "kind": "match",
+     "branches":
+     [{"variant": "ok",
+       "steps":
+       [{"variable": "flagged",
+         "value":
+         {"right":
+          {"kind": "setLit",
+           "items": [{"name": "found", "kind": "local"}],
+           "elem": {"name": "CopyId", "kind": "named"}},
+          "left": {"name": "flagged", "kind": "state"},
+          "kind": "union"},
+         "kind": "assign"}],
+       "binder": "found"},
+      {"variant": "error",
+       "steps": [{"kind": "disabled"}],
+       "binder": "reason"}]}],
+   "params": [{"ty": {"name": "ShelfCode", "kind": "named"}, "name": "code"}],
+   "name": "flagScanned",
+   "binds": []},
+  {"usesHistory": false,
+   "uses": [],
+   "steps":
+   [{"scrutineeTy":
+     {"ok": {"name": "CopyId", "kind": "named"},
+      "kind": "result",
+      "err": {"name": "LabelError", "kind": "named"}},
+     "scrutinee":
+     {"name": "scanLabel",
+      "kind": "external",
+      "args":
+      [{"name": "labelOf",
+        "kind": "external",
+        "args": [{"name": "id", "kind": "local"}]}]},
+     "kind": "match",
+     "branches":
+     [{"variant": "ok", "steps": [{"kind": "disabled"}], "binder": "found"},
+      {"variant": "Unreadable", "steps": [{"kind": "disabled"}]},
+      {"variant": "Foreign",
+       "steps":
+       [{"kind": "require",
+         "cond":
+         {"operand":
+          {"right":
+           {"name": "labelOf",
+            "kind": "external",
+            "args": [{"name": "id", "kind": "local"}]},
+           "op": "eq",
+           "left": {"name": "other", "kind": "local"},
+           "kind": "binary"},
+          "kind": "not"}},
+        {"variable": "flagged",
+         "value":
+         {"right":
+          {"kind": "setLit",
+           "items": [{"name": "id", "kind": "local"}],
+           "elem": {"name": "CopyId", "kind": "named"}},
+          "left": {"name": "flagged", "kind": "state"},
+          "kind": "union"},
+         "kind": "assign"}],
+       "binder": "other"}]}],
+   "params": [{"ty": {"name": "CopyId", "kind": "named"}, "name": "id"}],
+   "name": "flagForeign",
+   "binds": []},
+  {"usesHistory": false,
+   "uses": [],
+   "steps":
+   [{"variable": "readers",
+     "value":
+     {"right":
+      {"kind": "setLit",
+       "items": [{"name": "reader", "kind": "local"}],
+       "elem": {"name": "ReaderId", "kind": "named"}},
+      "left": {"name": "readers", "kind": "state"},
+      "kind": "union"},
+     "kind": "assign"},
+    {"variable": "refusals",
+     "value":
+     {"whenTrue":
+      {"right":
+       {"kind": "setLit",
+        "items": [{"name": "reader", "kind": "local"}],
+        "elem": {"name": "ReaderId", "kind": "named"}},
+       "left": {"name": "refusals", "kind": "state"},
+       "kind": "union"},
+      "whenFalse": {"name": "refusals", "kind": "state"},
+      "kind": "if",
+      "cond":
+      {"set": {"name": "refusals", "kind": "state"},
+       "kind": "contains",
+       "item": {"name": "reader", "kind": "local"}}},
+     "kind": "assign"},
+    {"variable": "tickets",
+     "value": {"name": "tickets", "kind": "state"},
+     "kind": "assign"}],
+   "params": [{"ty": {"name": "ReaderId", "kind": "named"}, "name": "reader"}],
+   "name": "enrol",
+   "binds": []},
+  {"usesHistory": false,
+   "uses": [],
+   "steps":
+   [{"kind": "require",
+     "cond":
+     {"set": {"name": "readers", "kind": "state"},
+      "kind": "contains",
+      "item": {"name": "holder", "kind": "local"}}},
+    {"variable": "copies",
+     "value":
+     {"value":
+      {"updates":
+       [{"value": {"type": "CopyState", "name": "Available", "kind": "variant"},
+         "name": "state"}],
+       "type": "Copy",
+       "target": {"name": "copy", "kind": "local"},
+       "kind": "with"},
+      "map": {"name": "copies", "kind": "state"},
+      "kind": "mapPut",
+      "key": {"name": "id", "kind": "local"}},
+     "kind": "assign"},
+    {"variable": "latest",
+     "value": {"value": {"name": "id", "kind": "local"}, "kind": "some"},
+     "kind": "assign"},
+    {"value": {"name": "holder", "kind": "local"}, "kind": "also"}],
+   "params": [{"ty": {"name": "CopyId", "kind": "named"}, "name": "id"}],
+   "name": "returnCopy",
+   "binds":
+   [{"name": "holder",
+     "map": {"name": "loans", "kind": "state"},
+     "kind": "letKey",
+     "key": {"name": "id", "kind": "local"}},
+    {"name": "copy",
+     "map":
+     {"kind": "marked",
+      "body": {"name": "copies", "kind": "state"},
+      "basis": "lending/shelf"},
+     "kind": "letKey",
+     "key": {"name": "id", "kind": "local"}}],
+   "additional": {"name": "ReaderId", "kind": "named"}},
+  {"usesHistory": false,
+   "uses": [],
+   "steps":
+   [{"kind": "require",
+     "cond":
+     {"kind": "marked",
+      "body":
+      {"right": {"value": 0, "kind": "int"},
+       "op": "ge",
+       "left": {"name": "clock", "kind": "state"},
+       "kind": "binary"},
+      "basis": "lending/due"}},
+    {"transition": "returnCopy",
+     "kind": "run",
+     "args": [{"name": "id", "kind": "local"}]}],
+   "params": [{"ty": {"name": "CopyId", "kind": "named"}, "name": "id"}],
+   "name": "relay",
+   "binds": []},
+  {"usesHistory": false,
+   "uses": [],
+   "steps":
+   [{"kind": "require",
+     "cond":
+     {"set": {"map": {"name": "copies", "kind": "state"}, "kind": "mapKeys"},
+      "kind": "contains",
+      "item": {"name": "id", "kind": "local"}}},
+    {"scrutineeTy": {"name": "Condition", "kind": "named"},
+     "scrutinee": {"name": "condition", "kind": "local"},
+     "kind": "match",
+     "branches":
+     [{"variant": "Good",
+       "steps":
+       [{"variable": "copies",
+         "value":
+         {"value":
+          {"updates":
+           [{"value":
+             {"right": {"value": 1, "kind": "int"},
+              "op": "add",
+              "left":
+              {"type": "Copy",
+               "target":
+               {"map": {"name": "copies", "kind": "state"},
+                "kind": "mapGet",
+                "key": {"name": "id", "kind": "local"}},
+               "name": "visits",
+               "kind": "field"},
+              "kind": "binary"},
+             "name": "visits"}],
+           "type": "Copy",
+           "target":
+           {"map": {"name": "copies", "kind": "state"},
+            "kind": "mapGet",
+            "key": {"name": "id", "kind": "local"}},
+           "kind": "with"},
+          "map": {"name": "copies", "kind": "state"},
+          "kind": "mapPut",
+          "key": {"name": "id", "kind": "local"}},
+         "kind": "assign"}]},
+      {"variant": "Worn",
+       "steps":
+       [{"variable": "flagged",
+         "value":
+         {"right":
+          {"kind": "setLit",
+           "items": [{"name": "id", "kind": "local"}],
+           "elem": {"name": "CopyId", "kind": "named"}},
+          "left": {"name": "flagged", "kind": "state"},
+          "kind": "union"},
+         "kind": "assign"}]}]}],
+   "params":
+   [{"ty": {"name": "CopyId", "kind": "named"}, "name": "id"},
+    {"ty": {"name": "Condition", "kind": "named"}, "name": "condition"}],
+   "name": "inspect",
+   "binds": []},
+  {"usesHistory": false,
+   "uses": [],
+   "steps":
+   [{"scrutineeTy": {"name": "CopyState", "kind": "named"},
+     "scrutinee":
+     {"type": "Copy",
+      "target":
+      {"map": {"name": "copies", "kind": "state"},
+       "kind": "mapGet",
+       "key": {"name": "id", "kind": "local"}},
+      "name": "state",
+      "kind": "field"},
+     "kind": "match",
+     "branches":
+     [{"variant": "Available", "steps": [{"kind": "disabled"}]},
+      {"variant": "Borrowed",
+       "steps":
+       [{"variable": "refusals",
+         "value":
+         {"right":
+          {"kind": "setLit",
+           "items": [{"name": "reader", "kind": "local"}],
+           "elem": {"name": "ReaderId", "kind": "named"}},
+          "left": {"name": "refusals", "kind": "state"},
+          "kind": "union"},
+         "kind": "assign"},
+        {"variable": "flagged",
+         "value":
+         {"whenTrue":
+          {"right":
+           {"kind": "setLit",
+            "items": [{"name": "id", "kind": "local"}],
+            "elem": {"name": "CopyId", "kind": "named"}},
+           "left": {"name": "flagged", "kind": "state"},
+           "kind": "union"},
+          "whenFalse": {"name": "flagged", "kind": "state"},
+          "kind": "if",
+          "cond":
+          {"scrutineeTy":
+           {"kind": "option", "inner": {"name": "CopyId", "kind": "named"}},
+           "scrutinee": {"name": "latest", "kind": "state"},
+           "kind": "match",
+           "branches":
+           [{"variant": "Some",
+             "body":
+             {"right": {"name": "id", "kind": "local"},
+              "op": "eq",
+              "left": {"name": "seen", "kind": "local"},
+              "kind": "binary"},
+             "binder": "seen"},
+            {"variant": "None", "body": {"value": false, "kind": "bool"}}]}},
+         "kind": "assign"}],
+       "binder": "reader"}]}],
+   "params": [{"ty": {"name": "CopyId", "kind": "named"}, "name": "id"}],
+   "name": "reshelve",
+   "binds": []},
+  {"usesHistory": false,
+   "uses": [],
+   "steps":
+   [{"scrutineeTy":
+     {"ok": {"name": "Copy", "kind": "named"},
+      "kind": "result",
+      "err": {"name": "LoanError", "kind": "named"}},
+     "scrutinee":
+     {"kind": "call",
+      "fn": "available",
+      "args": [{"name": "copy", "kind": "local"}]},
+     "kind": "match",
+     "branches":
+     [{"variant": "ok",
+       "steps":
+       [{"variable": "latest",
+         "value": {"value": {"name": "id", "kind": "local"}, "kind": "some"},
+         "kind": "assign"}],
+       "binder": "free"},
+      {"variant": "error",
+       "steps": [{"kind": "disabled"}],
+       "binder": "reason"}]}],
+   "params": [{"ty": {"name": "CopyId", "kind": "named"}, "name": "id"}],
+   "name": "noteCopy",
+   "binds":
+   [{"name": "copy",
+     "map": {"name": "copies", "kind": "state"},
+     "kind": "letKey",
+     "key": {"name": "id", "kind": "local"}}]},
+  {"usesHistory": false,
+   "uses": [],
+   "steps":
+   [{"scrutineeTy":
+     {"ok": {"name": "Copy", "kind": "named"},
+      "kind": "result",
+      "err": {"name": "LoanError", "kind": "named"}},
+     "scrutinee":
+     {"kind": "call",
+      "fn": "available",
+      "args": [{"name": "copy", "kind": "local"}]},
+     "kind": "match",
+     "branches":
+     [{"variant": "ok",
+       "steps":
+       [{"variable": "flagged",
+         "value":
+         {"right":
+          {"kind": "setLit",
+           "items": [{"name": "id", "kind": "local"}],
+           "elem": {"name": "CopyId", "kind": "named"}},
+          "left": {"name": "flagged", "kind": "state"},
+          "kind": "union"},
+         "kind": "assign"}],
+       "binder": "free"},
+      {"variant": "Unavailable", "steps": [{"kind": "disabled"}]},
+      {"variant": "Limit", "steps": [{"kind": "disabled"}]},
+      {"variant": "Held", "steps": [{"kind": "disabled"}]}]}],
+   "params": [{"ty": {"name": "CopyId", "kind": "named"}, "name": "id"}],
+   "name": "shelveCopy",
+   "binds":
+   [{"name": "copy",
+     "map": {"name": "copies", "kind": "state"},
+     "kind": "letKey",
+     "key": {"name": "id", "kind": "local"}}]},
+  {"usesHistory": false,
+   "uses": [],
+   "steps":
+   [{"scrutineeTy":
+     {"kind": "option", "inner": {"name": "CopyId", "kind": "named"}},
+     "scrutinee": {"name": "latest", "kind": "state"},
+     "kind": "match",
+     "branches":
+     [{"variant": "Some",
+       "steps":
+       [{"variable": "flagged",
+         "value":
+         {"right":
+          {"kind": "setLit",
+           "items": [{"name": "id", "kind": "local"}],
+           "elem": {"name": "CopyId", "kind": "named"}},
+          "left": {"name": "flagged", "kind": "state"},
+          "kind": "union"},
+         "kind": "assign"},
+        {"variable": "latest",
+         "value":
+         {"kind": "none", "inner": {"name": "CopyId", "kind": "named"}},
+         "kind": "assign"}],
+       "binder": "id"},
+      {"variant": "None", "steps": [{"kind": "disabled"}]}]}],
+   "params": [],
+   "name": "tidy",
+   "binds": []},
+  {"usesHistory": true,
+   "uses": [],
+   "steps":
+   [{"kind": "require",
+     "cond":
+     {"kind": "marked",
+      "body":
+      {"right":
+       {"right": {"value": 9, "kind": "int"},
+        "op": "le",
+        "left": {"name": "used", "kind": "local"},
+        "kind": "binary"},
+       "op": "and",
+       "left":
+       {"right": {"value": 0, "kind": "int"},
+        "op": "ge",
+        "left": {"name": "used", "kind": "local"},
+        "kind": "binary"},
+       "kind": "binary"},
+      "basis": "lending/limit"}},
+    {"scrutineeTy":
+     {"kind": "option", "inner": {"name": "ReaderChecked", "kind": "named"}},
+     "scrutinee":
+     {"kind": "call",
+      "fn": "checkReader",
+      "args":
+      [{"name": "reader", "kind": "local"},
+       {"name": "readers", "kind": "state"},
+       {"name": "clock", "kind": "state"}]},
+     "kind": "match",
+     "branches":
+     [{"variant": "Some",
+       "steps":
+       [{"kind": "require",
+         "cond":
+         {"kind": "marked",
+          "body":
+          {"right":
+           {"type": "CopyState", "name": "Available", "kind": "variant"},
+           "op": "eq",
+           "left":
+           {"type": "Copy",
+            "target": {"name": "copy", "kind": "local"},
+            "name": "state",
+            "kind": "field"},
+           "kind": "binary"},
+          "basis": "lending/shelf"}},
+        {"scrutineeTy":
+         {"recorded": "LendRefused",
+          "ok": {"name": "CopyLent", "kind": "named"},
+          "kind": "outcome",
+          "failures": ["Limit"],
+          "err": {"name": "LoanError", "kind": "named"}},
+         "scrutinee":
+         {"kind": "call",
+          "fn": "lend",
+          "args":
+          [{"name": "copy", "kind": "local"},
+           {"name": "id", "kind": "local"},
+           {"name": "used", "kind": "local"},
+           {"name": "clock", "kind": "state"},
+           {"name": "checked", "kind": "local"}]},
+         "kind": "match",
+         "branches":
+         [{"variant": "ok",
+           "steps":
+           [{"kind": "require",
+             "cond":
+             {"operand":
+              {"set":
+               {"map": {"name": "loans", "kind": "state"}, "kind": "mapKeys"},
+               "kind": "contains",
+               "item": {"name": "id", "kind": "local"}},
+              "kind": "not"}},
+            {"value": {"name": "lent", "kind": "local"},
+             "kind": "apply",
+             "event": "CopyLent"}],
+           "binder": "lent"},
+          {"variant": "Unavailable", "steps": [{"kind": "disabled"}]},
+          {"variant": "Limit",
+           "steps":
+           [{"value": {"name": "refused", "kind": "local"},
+             "kind": "apply",
+             "event": "LendRefused"}],
+           "binder": "refused"},
+          {"variant": "Held", "steps": [{"kind": "disabled"}]}]}],
+       "binder": "checked"},
+      {"variant": "None", "steps": [{"kind": "disabled"}]}]}],
+   "params":
+   [{"ty": {"name": "CopyId", "kind": "named"}, "name": "id"},
+    {"ty": {"name": "ReaderId", "kind": "named"}, "name": "reader"},
+    {"ty": {"kind": "int"}, "name": "used"}],
+   "name": "checkOut",
+   "binds":
+   [{"name": "copy",
+     "map": {"name": "copies", "kind": "state"},
+     "kind": "letKey",
+     "key": {"name": "id", "kind": "local"}}]}],
+ "state":
+ [{"ty":
+   {"value": {"name": "Copy", "kind": "named"},
+    "kind": "map",
+    "key": {"name": "CopyId", "kind": "named"}},
+   "name": "copies",
+   "initial":
+   {"value": {"name": "Copy", "kind": "named"},
+    "kind": "mapLit",
+    "key": {"name": "CopyId", "kind": "named"},
+    "entries": []}},
+  {"ty": {"kind": "set", "elem": {"name": "ReaderId", "kind": "named"}},
+   "name": "readers",
+   "initial":
+   {"kind": "setLit",
+    "items": [],
+    "elem": {"name": "ReaderId", "kind": "named"}}},
+  {"ty": {"kind": "set", "elem": {"name": "TicketId", "kind": "named"}},
+   "name": "tickets",
+   "initial":
+   {"kind": "setLit",
+    "items": [],
+    "elem": {"name": "TicketId", "kind": "named"}}},
+  {"ty": {"kind": "int"},
+   "name": "clock",
+   "initial": {"value": 0, "kind": "int"}},
+  {"ty":
+   {"value": {"kind": "int"},
+    "kind": "map",
+    "key": {"name": "CopyId", "kind": "named"}},
+   "name": "due",
+   "initial":
+   {"value": {"kind": "int"},
+    "kind": "mapLit",
+    "key": {"name": "CopyId", "kind": "named"},
+    "entries": []}},
+  {"ty":
+   {"value": {"name": "ReaderId", "kind": "named"},
+    "kind": "map",
+    "key": {"name": "CopyId", "kind": "named"}},
+   "name": "loans",
+   "initial":
+   {"value": {"name": "ReaderId", "kind": "named"},
+    "kind": "mapLit",
+    "key": {"name": "CopyId", "kind": "named"},
+    "entries": []}},
+  {"ty": {"kind": "set", "elem": {"name": "ReaderId", "kind": "named"}},
+   "name": "refusals",
+   "initial":
+   {"kind": "setLit",
+    "items": [],
+    "elem": {"name": "ReaderId", "kind": "named"}}},
+  {"ty": {"kind": "set", "elem": {"name": "CopyId", "kind": "named"}},
+   "name": "flagged",
+   "initial":
+   {"kind": "setLit",
+    "items": [],
+    "elem": {"name": "CopyId", "kind": "named"}}},
+  {"ty": {"kind": "option", "inner": {"name": "CopyId", "kind": "named"}},
+   "name": "latest",
+   "initial": {"kind": "none", "inner": {"name": "CopyId", "kind": "named"}}},
+  {"ty": {"name": "Desk", "kind": "named"},
+   "name": "desk",
+   "initial":
+   {"type": "Desk",
+    "kind": "record",
+    "fields":
+    [{"value": {"value": true, "kind": "bool"}, "name": "isOpen"},
+     {"value": {"value": 8, "kind": "int"}, "name": "hours"}]}},
+  {"ty": {"name": "HomePage", "kind": "named"},
+   "name": "home",
+   "initial": {"value": "", "type": "HomePage", "kind": "text"}}],
+ "settings": [],
+ "requirements":
+ [{"verified": true,
+   "title": "Check each loan",
+   "subject": {"name": "Desk", "kind": "actor"},
+   "section": "2",
+   "quote": "The desk MUST check each loan",
+   "level": "MUST",
+   "id": "library-rules/loan",
+   "document": "library-rules",
+   "condition": "A reader borrows a copy"},
+  {"verified": true,
+   "under": "library-rules/loan",
+   "title": "Lend a copy that is on the shelf",
+   "subject": {"name": "Reader", "kind": "actor"},
+   "section": "2.1",
+   "quote": "the copy is on the shelf",
+   "level": "none",
+   "id": "library-rules/loan/shelf",
+   "document": "library-rules",
+   "condition": "A reader takes a copy"},
+  {"verified": false,
+   "title": "State the opening hours",
+   "subject": {"kind": "unspecified"},
+   "section": "1",
+   "quote": "The desk is open on weekdays",
+   "level": "none",
+   "id": "library-notes/hours",
+   "document": "library-notes",
+   "condition": "A reader asks for the hours"}],
+ "parameters": [],
+ "invariants":
+ [{"name": "flaggedAreReadable",
+   "formula":
+   {"set": {"name": "flagged", "kind": "state"},
+    "param": "id",
+    "op": "forall",
+    "kind": "quantify",
+    "body":
+    {"kind": "call",
+     "fn": "isReadable",
+     "args": [{"name": "id", "kind": "local"}]}},
+   "failsUnder": [],
+   "basis": "lending/invariant"},
+  {"name": "loansAreBorrowed",
+   "formula":
+   {"set": {"map": {"name": "loans", "kind": "state"}, "kind": "mapKeys"},
+    "param": "id",
+    "op": "forall",
+    "kind": "quantify",
+    "body":
+    {"right":
+     {"type": "CopyState",
+      "payload":
+      {"map": {"name": "loans", "kind": "state"},
+       "kind": "mapGet",
+       "key": {"name": "id", "kind": "local"}},
+      "name": "Borrowed",
+      "kind": "variant"},
+     "op": "eq",
+     "left":
+     {"type": "Copy",
+      "target":
+      {"map": {"name": "copies", "kind": "state"},
+       "kind": "mapGet",
+       "key": {"name": "id", "kind": "local"}},
+      "name": "state",
+      "kind": "field"},
+     "kind": "binary"}},
+   "failsUnder": [],
+   "basis": "lending/invariant"},
+  {"name": "lentReadersKnown",
+   "formula":
+   {"set": {"kind": "happened", "event": "CopyLent"},
+    "param": "lent",
+    "op": "forall",
+    "kind": "quantify",
+    "body":
+    {"set": {"name": "readers", "kind": "state"},
+     "kind": "contains",
+     "item":
+     {"type": "CopyLent",
+      "target": {"name": "lent", "kind": "local"},
+      "name": "reader",
+      "kind": "field"}}},
+   "failsUnder": [],
+   "basis": "lending/invariant"},
+  {"name": "refusedAreNoted",
+   "formula":
+   {"set": {"kind": "happened", "event": "LendRefused"},
+    "param": "refused",
+    "op": "forall",
+    "kind": "quantify",
+    "body":
+    {"set": {"name": "refusals", "kind": "state"},
+     "kind": "contains",
+     "item":
+     {"type": "LendRefused",
+      "target": {"name": "refused", "kind": "local"},
+      "name": "reader",
+      "kind": "field"}}},
+   "failsUnder": [],
+   "basis": "lending/invariant"}],
+ "history": ["CopyLent", "LendRefused"],
+ "groups":
+ [{"variables": ["readers", "tickets"], "name": "people"},
+  {"variables": ["flagged", "latest"], "name": "shelfNotes"}],
+ "functions":
+ [{"uses": [],
+   "summary": "Reports whether the copy is on the shelf",
+   "returns": {"kind": "bool"},
+   "params":
+   [{"ty": {"name": "CopyState", "kind": "named"}, "name": "current"}],
+   "name": "isAvailable",
+   "body":
+   {"scrutineeTy": {"name": "CopyState", "kind": "named"},
+    "scrutinee": {"name": "current", "kind": "local"},
+    "kind": "match",
+    "branches":
+    [{"variant": "Available", "body": {"value": true, "kind": "bool"}},
+     {"variant": "Borrowed", "body": {"value": false, "kind": "bool"}}]},
+   "basis": "lending/shelf"},
+  {"uses": [],
+   "summary": "Returns the reader who has the copy",
+   "returns":
+   {"kind": "option", "inner": {"name": "ReaderId", "kind": "named"}},
+   "params":
+   [{"ty": {"name": "CopyState", "kind": "named"}, "name": "current"}],
+   "name": "holderOf",
+   "body":
+   {"scrutineeTy": {"name": "CopyState", "kind": "named"},
+    "scrutinee": {"name": "current", "kind": "local"},
+    "kind": "match",
+    "branches":
+    [{"variant": "Available",
+      "body": {"kind": "none", "inner": {"name": "ReaderId", "kind": "named"}}},
+     {"variant": "Borrowed",
+      "body": {"value": {"name": "reader", "kind": "local"}, "kind": "some"},
+      "binder": "reader"}]}},
+  {"uses": [],
+   "summary": "Reports whether the copy is worn",
+   "returns": {"kind": "bool"},
+   "params": [{"ty": {"name": "Copy", "kind": "named"}, "name": "copy"}],
+   "name": "isWorn",
+   "body":
+   {"kind": "marked",
+    "body":
+    {"right": {"type": "Condition", "name": "Worn", "kind": "variant"},
+     "op": "eq",
+     "left":
+     {"type": "Copy",
+      "target": {"name": "copy", "kind": "local"},
+      "name": "condition",
+      "kind": "field"},
+     "kind": "binary"},
+    "basis": "lending/condition"}},
+  {"uses": [],
+   "summary": "Returns the copy if it is on the shelf",
+   "returns":
+   {"ok": {"name": "Copy", "kind": "named"},
+    "kind": "result",
+    "err": {"name": "LoanError", "kind": "named"}},
+   "params": [{"ty": {"name": "Copy", "kind": "named"}, "name": "copy"}],
+   "name": "available",
+   "body":
+   {"scrutineeTy": {"name": "CopyState", "kind": "named"},
+    "scrutinee":
+    {"type": "Copy",
+     "target": {"name": "copy", "kind": "local"},
+     "name": "state",
+     "kind": "field"},
+    "kind": "match",
+    "branches":
+    [{"variant": "Available",
+      "body":
+      {"kind": "marked",
+       "body":
+       {"value": {"name": "copy", "kind": "local"},
+        "okTy": {"name": "Copy", "kind": "named"},
+        "kind": "ok",
+        "errTy": {"name": "LoanError", "kind": "named"}},
+       "basis": "lending/shelf"}},
+     {"variant": "Borrowed",
+      "body":
+      {"value": {"type": "LoanError", "name": "Unavailable", "kind": "variant"},
+       "okTy": {"name": "Copy", "kind": "named"},
+       "kind": "err",
+       "errTy": {"name": "LoanError", "kind": "named"}}}]}},
+  {"uses": [],
+   "summary": "Matches a result as a whole",
+   "returns": {"kind": "int"},
+   "params": [{"ty": {"name": "Copy", "kind": "named"}, "name": "copy"}],
+   "name": "describe",
+   "body":
+   {"scrutineeTy":
+    {"ok": {"name": "Copy", "kind": "named"},
+     "kind": "result",
+     "err": {"name": "LoanError", "kind": "named"}},
+    "scrutinee":
+    {"kind": "call",
+     "fn": "available",
+     "args": [{"name": "copy", "kind": "local"}]},
+    "kind": "match",
+    "branches":
+    [{"variant": "ok",
+      "body":
+      {"type": "Copy",
+       "target": {"name": "free", "kind": "local"},
+       "name": "visits",
+       "kind": "field"},
+      "binder": "free"},
+     {"variant": "error",
+      "body":
+      {"whenTrue": {"value": 1, "kind": "int"},
+       "whenFalse": {"value": 2, "kind": "int"},
+       "kind": "if",
+       "cond":
+       {"right":
+        {"type": "LoanError", "name": "Unavailable", "kind": "variant"},
+        "op": "eq",
+        "left": {"name": "reason", "kind": "local"},
+        "kind": "binary"}},
+      "binder": "reason"}]}},
+  {"uses": [],
+   "summary": "Matches each failure of a result",
+   "returns": {"kind": "int"},
+   "params": [{"ty": {"name": "Copy", "kind": "named"}, "name": "copy"}],
+   "name": "severity",
+   "body":
+   {"scrutineeTy":
+    {"ok": {"name": "Copy", "kind": "named"},
+     "kind": "result",
+     "err": {"name": "LoanError", "kind": "named"}},
+    "scrutinee":
+    {"kind": "call",
+     "fn": "available",
+     "args": [{"name": "copy", "kind": "local"}]},
+    "kind": "match",
+    "branches":
+    [{"variant": "ok", "body": {"value": 0, "kind": "int"}},
+     {"variant": "Unavailable", "body": {"value": 1, "kind": "int"}},
+     {"variant": "Limit", "body": {"value": 2, "kind": "int"}},
+     {"variant": "Held", "body": {"value": 3, "kind": "int"}}]}},
+  {"uses": [],
+   "summary": "Refuses a worn copy",
+   "returns":
+   {"ok": {"name": "Copy", "kind": "named"},
+    "kind": "result",
+    "err": {"name": "LoanError", "kind": "named"}},
+   "params": [{"ty": {"name": "Copy", "kind": "named"}, "name": "copy"}],
+   "name": "lendable",
+   "body":
+   {"whenTrue":
+    {"value": {"type": "LoanError", "name": "Held", "kind": "variant"},
+     "okTy": {"name": "Copy", "kind": "named"},
+     "kind": "err",
+     "errTy": {"name": "LoanError", "kind": "named"}},
+    "whenFalse":
+    {"whenTrue":
+     {"value": {"name": "copy", "kind": "local"},
+      "okTy": {"name": "Copy", "kind": "named"},
+      "kind": "ok",
+      "errTy": {"name": "LoanError", "kind": "named"}},
+     "whenFalse":
+     {"value": {"type": "LoanError", "name": "Unavailable", "kind": "variant"},
+      "okTy": {"name": "Copy", "kind": "named"},
+      "kind": "err",
+      "errTy": {"name": "LoanError", "kind": "named"}},
+     "kind": "if",
+     "cond":
+     {"kind": "marked",
+      "body":
+      {"operand":
+       {"type": "Copy",
+        "target": {"name": "copy", "kind": "local"},
+        "name": "lost",
+        "kind": "field"},
+       "kind": "not"},
+      "basis": "lending/held"}},
+    "kind": "if",
+    "cond":
+    {"kind": "call",
+     "fn": "isWorn",
+     "args": [{"name": "copy", "kind": "local"}]}}},
+  {"uses": [],
+   "summary": "Computes the due date",
+   "returns": {"kind": "int"},
+   "params": [{"ty": {"kind": "int"}, "name": "now"}],
+   "name": "dueDate",
+   "body":
+   {"kind": "marked",
+    "body":
+    {"right":
+     {"value": {"name": "loanPeriod", "kind": "const"}, "kind": "seconds"},
+     "op": "add",
+     "left": {"name": "now", "kind": "local"},
+     "kind": "binary"},
+    "basis": "lending/due"}},
+  {"uses": [],
+   "summary": "Compares times",
+   "returns": {"kind": "bool"},
+   "params":
+   [{"ty": {"kind": "int"}, "name": "now"},
+    {"ty": {"kind": "int"}, "name": "since"},
+    {"ty": {"name": "Duration", "kind": "named"}, "name": "wait"}],
+   "name": "waited",
+   "body":
+   {"right":
+    {"operand":
+     {"right": {"name": "since", "kind": "local"},
+      "op": "gt",
+      "left": {"name": "now", "kind": "local"},
+      "kind": "binary"},
+     "kind": "not"},
+    "op": "implies",
+    "left":
+    {"right":
+     {"right": {"value": 1, "kind": "int"},
+      "op": "lt",
+      "left": {"value": {"name": "wait", "kind": "local"}, "kind": "seconds"},
+      "kind": "binary"},
+     "op": "or",
+     "left":
+     {"right":
+      {"right": {"value": {"name": "wait", "kind": "local"}, "kind": "seconds"},
+       "op": "add",
+       "left": {"name": "since", "kind": "local"},
+       "kind": "binary"},
+      "op": "ge",
+      "left": {"name": "now", "kind": "local"},
+      "kind": "binary"},
+     "kind": "binary"},
+    "kind": "binary"}},
+  {"uses": [],
+   "summary": "Takes numbers with conditions",
+   "returns": {"kind": "bool"},
+   "params":
+   [{"ty": {"kind": "int"},
+     "requires":
+     {"text": "count >= 0 and count <= 9",
+      "prop":
+      {"right":
+       {"right": {"value": 9, "kind": "int"},
+        "op": "le",
+        "left": {"name": "count", "kind": "local"},
+        "kind": "compare"},
+       "left":
+       {"right": {"value": 0, "kind": "int"},
+        "op": "ge",
+        "left": {"name": "count", "kind": "local"},
+        "kind": "compare"},
+       "kind": "and"}},
+     "name": "count"},
+    {"ty": {"kind": "int"},
+     "requires":
+     {"text": "other > count or not other < count or other = 0",
+      "prop":
+      {"right":
+       {"right": {"value": 0, "kind": "int"},
+        "op": "eq",
+        "left": {"name": "other", "kind": "local"},
+        "kind": "compare"},
+       "left":
+       {"right":
+        {"operand":
+         {"right": {"name": "count", "kind": "local"},
+          "op": "lt",
+          "left": {"name": "other", "kind": "local"},
+          "kind": "compare"},
+         "kind": "not"},
+        "left":
+        {"right": {"name": "count", "kind": "local"},
+         "op": "gt",
+         "left": {"name": "other", "kind": "local"},
+         "kind": "compare"},
+        "kind": "or"},
+       "kind": "or"}},
+     "name": "other"}],
+   "name": "bounded",
+   "body":
+   {"right":
+    {"right": {"name": "other", "kind": "local"},
+     "op": "eq",
+     "left": {"name": "count", "kind": "local"},
+     "kind": "binary"},
+    "op": "or",
+    "left":
+    {"right": {"name": "other", "kind": "local"},
+     "op": "lt",
+     "left": {"name": "count", "kind": "local"},
+     "kind": "binary"},
+    "kind": "binary"}},
+  {"uses": [],
+   "summary": "Confirms that the reader is registered",
+   "returns":
+   {"kind": "option", "inner": {"name": "ReaderChecked", "kind": "named"}},
+   "params":
+   [{"ty": {"name": "ReaderId", "kind": "named"}, "name": "reader"},
+    {"ty": {"kind": "set", "elem": {"name": "ReaderId", "kind": "named"}},
+     "name": "known"},
+    {"ty": {"kind": "int"}, "name": "now"}],
+   "name": "checkReader",
+   "body":
+   {"whenTrue":
+    {"value":
+     {"type": "ReaderChecked",
+      "kind": "record",
+      "fields":
+      [{"value": {"name": "reader", "kind": "local"}, "name": "reader"},
+       {"value": {"name": "now", "kind": "local"}, "name": "at"}]},
+     "kind": "some"},
+    "whenFalse":
+    {"kind": "none", "inner": {"name": "ReaderChecked", "kind": "named"}},
+    "kind": "if",
+    "cond":
+    {"kind": "marked",
+     "body":
+     {"set": {"name": "known", "kind": "local"},
+      "kind": "contains",
+      "item": {"name": "reader", "kind": "local"}},
+     "basis": "lending/reader"}}},
+  {"uses": [],
+   "summary": "Lends a copy to a checked reader",
+   "returns":
+   {"recorded": "LendRefused",
+    "ok": {"name": "CopyLent", "kind": "named"},
+    "kind": "outcome",
+    "failures": ["Limit"],
+    "err": {"name": "LoanError", "kind": "named"}},
+   "params":
+   [{"ty": {"name": "Copy", "kind": "named"}, "name": "copy"},
+    {"ty": {"name": "CopyId", "kind": "named"}, "name": "id"},
+    {"ty": {"kind": "int"},
+     "requires":
+     {"text": "used >= 0 and used <= 9",
+      "prop":
+      {"right":
+       {"right": {"value": 9, "kind": "int"},
+        "op": "le",
+        "left": {"name": "used", "kind": "local"},
+        "kind": "compare"},
+       "left":
+       {"right": {"value": 0, "kind": "int"},
+        "op": "ge",
+        "left": {"name": "used", "kind": "local"},
+        "kind": "compare"},
+       "kind": "and"}},
+     "name": "used"},
+    {"ty": {"kind": "int"}, "name": "now"},
+    {"ty": {"name": "ReaderChecked", "kind": "named"},
+     "requires":
+     {"text": "checked.at = now",
+      "prop":
+      {"right": {"name": "now", "kind": "local"},
+       "op": "eq",
+       "left":
+       {"type": "ReaderChecked",
+        "target": {"name": "checked", "kind": "local"},
+        "name": "at",
+        "kind": "field"},
+       "kind": "compare"}},
+     "name": "checked"}],
+   "name": "lend",
+   "body":
+   {"whenTrue":
+    {"whenTrue":
+     {"whenTrue":
+      {"value":
+       {"type": "CopyLent",
+        "kind": "record",
+        "fields":
+        [{"value": {"name": "id", "kind": "local"}, "name": "copy"},
+         {"value":
+          {"type": "ReaderChecked",
+           "target": {"name": "checked", "kind": "local"},
+           "name": "reader",
+           "kind": "field"},
+          "name": "reader"},
+         {"value": {"name": "now", "kind": "local"}, "name": "at"}]},
+       "recordedTy": "LendRefused",
+       "okTy": {"name": "CopyLent", "kind": "named"},
+       "kind": "outcomeOk",
+       "errTy": {"name": "LoanError", "kind": "named"}},
+      "whenFalse":
+      {"recordedTy": "LendRefused",
+       "okTy": {"name": "CopyLent", "kind": "named"},
+       "kind": "recorded",
+       "event":
+       {"type": "LendRefused",
+        "kind": "record",
+        "fields":
+        [{"value":
+          {"type": "ReaderChecked",
+           "target": {"name": "checked", "kind": "local"},
+           "name": "reader",
+           "kind": "field"},
+          "name": "reader"}]},
+       "error": {"type": "LoanError", "name": "Limit", "kind": "variant"},
+       "errTy": {"name": "LoanError", "kind": "named"}},
+      "kind": "if",
+      "cond":
+      {"kind": "marked",
+       "body":
+       {"right": {"name": "loanLimit", "kind": "const"},
+        "op": "lt",
+        "left": {"name": "used", "kind": "local"},
+        "kind": "binary"},
+       "basis": "lending/limit"}},
+     "whenFalse":
+     {"recordedTy": "LendRefused",
+      "okTy": {"name": "CopyLent", "kind": "named"},
+      "kind": "failed",
+      "error": {"type": "LoanError", "name": "Held", "kind": "variant"},
+      "errTy": {"name": "LoanError", "kind": "named"}},
+     "kind": "if",
+     "cond":
+     {"kind": "marked",
+      "body":
+      {"operand":
+       {"type": "Copy",
+        "target": {"name": "copy", "kind": "local"},
+        "name": "lost",
+        "kind": "field"},
+       "kind": "not"},
+      "basis": "lending/held"}},
+    "whenFalse":
+    {"recordedTy": "LendRefused",
+     "okTy": {"name": "CopyLent", "kind": "named"},
+     "kind": "failed",
+     "error": {"type": "LoanError", "name": "Unavailable", "kind": "variant"},
+     "errTy": {"name": "LoanError", "kind": "named"}},
+    "kind": "if",
+    "cond":
+    {"kind": "call",
+     "fn": "isAvailable",
+     "args":
+     [{"type": "Copy",
+       "target": {"name": "copy", "kind": "local"},
+       "name": "state",
+       "kind": "field"}]}}},
+  {"uses": [],
+   "summary": "Reports whether two sets share a copy",
+   "returns": {"kind": "bool"},
+   "params":
+   [{"ty": {"kind": "set", "elem": {"name": "CopyId", "kind": "named"}},
+     "name": "left"},
+    {"ty": {"kind": "set", "elem": {"name": "CopyId", "kind": "named"}},
+     "name": "right"}],
+   "name": "overlapping",
+   "body":
+   {"set": {"name": "left", "kind": "local"},
+    "param": "id",
+    "op": "exists",
+    "kind": "quantify",
+    "body":
+    {"set": {"name": "right", "kind": "local"},
+     "kind": "contains",
+     "item": {"name": "id", "kind": "local"}}}},
+  {"uses": [],
+   "summary": "Reports whether each tag is a known shelf",
+   "returns": {"kind": "bool"},
+   "params": [{"ty": {"name": "Copy", "kind": "named"}, "name": "copy"}],
+   "name": "wellTagged",
+   "body":
+   {"set":
+    {"type": "Copy",
+     "target": {"name": "copy", "kind": "local"},
+     "name": "tags",
+     "kind": "field"},
+    "param": "code",
+    "op": "forall",
+    "kind": "quantify",
+    "body":
+    {"set": {"name": "shelves", "kind": "choices"},
+     "kind": "contains",
+     "item": {"name": "code", "kind": "local"}}}},
+  {"uses": [],
+   "summary": "Reuses one name for several variables",
+   "returns": {"kind": "bool"},
+   "params":
+   [{"ty": {"kind": "set", "elem": {"name": "CopyId", "kind": "named"}},
+     "name": "left"},
+    {"ty": {"name": "CopyId", "kind": "named"}, "name": "id"}],
+   "name": "shadowing",
+   "body":
+   {"right":
+    {"set": {"name": "left", "kind": "local"},
+     "kind": "contains",
+     "item": {"name": "id", "kind": "local"}},
+    "op": "and",
+    "left":
+    {"set": {"name": "left", "kind": "local"},
+     "param": "id_2",
+     "op": "forall",
+     "kind": "quantify",
+     "body":
+     {"set": {"name": "left", "kind": "local"},
+      "param": "id_3",
+      "op": "exists",
+      "kind": "quantify",
+      "body":
+      {"right": {"name": "id_3", "kind": "local"},
+       "op": "eq",
+       "left": {"name": "id_3", "kind": "local"},
+       "kind": "binary"}}},
+    "kind": "binary"}},
+  {"uses": [],
+   "summary": "Binds the same name in two parts",
+   "returns": {"kind": "bool"},
+   "params":
+   [{"ty": {"name": "CopyState", "kind": "named"}, "name": "current"},
+    {"ty": {"name": "ReaderId", "kind": "named"}, "name": "reader"}],
+   "name": "heldBy",
+   "body":
+   {"right":
+    {"scrutineeTy":
+     {"kind": "option", "inner": {"name": "ReaderId", "kind": "named"}},
+     "scrutinee":
+     {"kind": "call",
+      "fn": "holderOf",
+      "args": [{"name": "current", "kind": "local"}]},
+     "kind": "match",
+     "branches":
+     [{"variant": "Some",
+       "body":
+       {"right": {"name": "reader", "kind": "local"},
+        "op": "eq",
+        "left": {"name": "holder_2", "kind": "local"},
+        "kind": "binary"},
+       "binder": "holder_2"},
+      {"variant": "None", "body": {"value": false, "kind": "bool"}}]},
+    "op": "or",
+    "left":
+    {"scrutineeTy": {"name": "CopyState", "kind": "named"},
+     "scrutinee": {"name": "current", "kind": "local"},
+     "kind": "match",
+     "branches":
+     [{"variant": "Available", "body": {"value": false, "kind": "bool"}},
+      {"variant": "Borrowed",
+       "body":
+       {"right": {"name": "reader", "kind": "local"},
+        "op": "eq",
+        "left": {"name": "holder", "kind": "local"},
+        "kind": "binary"},
+       "binder": "holder"}]},
+    "kind": "binary"}},
+  {"uses": [],
+   "summary": "Writes two entries",
+   "returns":
+   {"value": {"kind": "int"},
+    "kind": "map",
+    "key": {"name": "CopyId", "kind": "named"}},
+   "params":
+   [{"ty": {"name": "CopyId", "kind": "named"}, "name": "first"},
+    {"ty": {"name": "CopyId", "kind": "named"}, "name": "second"}],
+   "name": "table",
+   "body":
+   {"value": {"value": 2, "kind": "int"},
+    "map":
+    {"value": {"value": 1, "kind": "int"},
+     "map":
+     {"value": {"kind": "int"},
+      "kind": "mapLit",
+      "key": {"name": "CopyId", "kind": "named"},
+      "entries": []},
+     "kind": "mapPut",
+     "key": {"name": "first", "kind": "local"}},
+    "kind": "mapPut",
+    "key": {"name": "second", "kind": "local"}}},
+  {"uses": [],
+   "summary": "Returns the keys of a table",
+   "returns": {"kind": "set", "elem": {"name": "CopyId", "kind": "named"}},
+   "params":
+   [{"ty": {"name": "CopyId", "kind": "named"}, "name": "first"},
+    {"ty": {"name": "CopyId", "kind": "named"}, "name": "second"}],
+   "name": "tableKeys",
+   "body":
+   {"map":
+    {"kind": "call",
+     "fn": "table",
+     "args":
+     [{"name": "first", "kind": "local"}, {"name": "second", "kind": "local"}]},
+    "kind": "mapKeys"}},
+  {"uses": [],
+   "summary": "Adds the values under keys that can be absent",
+   "returns": {"kind": "int"},
+   "params":
+   [{"ty":
+     {"value": {"kind": "int"},
+      "kind": "map",
+      "key": {"name": "ReaderId", "kind": "named"}},
+     "name": "codes"},
+    {"ty": {"name": "ReaderId", "kind": "named"}, "name": "reader"}],
+   "name": "quotaSum",
+   "body":
+   {"right":
+    {"map": {"name": "quotas", "kind": "const"},
+     "kind": "mapGet",
+     "key": {"name": "staff", "kind": "const"}},
+    "op": "add",
+    "left":
+    {"right":
+     {"map": {"name": "quotas", "kind": "const"},
+      "kind": "mapGet",
+      "key": {"name": "reader", "kind": "local"}},
+     "op": "add",
+     "left":
+     {"map": {"name": "codes", "kind": "local"},
+      "kind": "mapGet",
+      "key": {"name": "reader", "kind": "local"}},
+     "kind": "binary"},
+    "kind": "binary"}},
+  {"uses": [],
+   "summary": "Compares with a constant and a string",
+   "returns": {"kind": "bool"},
+   "params": [{"ty": {"name": "ReaderId", "kind": "named"}, "name": "reader"}],
+   "name": "isStaff",
+   "body":
+   {"right":
+    {"right": {"value": "ann", "type": "ReaderId", "kind": "text"},
+     "op": "eq",
+     "left": {"name": "reader", "kind": "local"},
+     "kind": "binary"},
+    "op": "or",
+    "left":
+    {"right": {"name": "staff", "kind": "const"},
+     "op": "eq",
+     "left": {"name": "reader", "kind": "local"},
+     "kind": "binary"},
+    "kind": "binary"}},
+  {"uses": [],
+   "summary": "Uses a set literal",
+   "returns": {"kind": "bool"},
+   "params": [{"ty": {"name": "ReaderId", "kind": "named"}, "name": "reader"}],
+   "name": "inPair",
+   "body":
+   {"set":
+    {"kind": "setLit",
+     "items":
+     [{"value": "ann", "type": "ReaderId", "kind": "text"},
+      {"name": "staff", "kind": "const"}],
+     "elem": {"name": "ReaderId", "kind": "named"}},
+    "kind": "contains",
+    "item": {"name": "reader", "kind": "local"}}},
+  {"uses": [],
+   "summary": "Counts a visit",
+   "returns": {"name": "Copy", "kind": "named"},
+   "params": [{"ty": {"name": "Copy", "kind": "named"}, "name": "copy"}],
+   "name": "visited",
+   "body":
+   {"updates":
+    [{"value":
+      {"right": {"value": 1, "kind": "int"},
+       "op": "add",
+       "left":
+       {"type": "Copy",
+        "target": {"name": "copy", "kind": "local"},
+        "name": "visits",
+        "kind": "field"},
+       "kind": "binary"},
+      "name": "visits"}],
+    "type": "Copy",
+    "target": {"name": "copy", "kind": "local"},
+    "kind": "with"}},
+  {"uses": [],
+   "summary": "Compares with a set of candidates",
+   "returns": {"kind": "bool"},
+   "params":
+   [{"ty": {"name": "Condition", "kind": "named"}, "name": "condition"}],
+   "name": "isChosen",
+   "body":
+   {"right":
+    {"kind": "marked",
+     "body":
+     {"right": {"type": "Condition", "name": "Worn", "kind": "variant"},
+      "op": "eq",
+      "left": {"name": "condition", "kind": "local"},
+      "kind": "binary"},
+     "basis": "lending/condition"},
+    "op": "and",
+    "left":
+    {"set": {"name": "conditions", "kind": "choices"},
+     "kind": "contains",
+     "item": {"name": "condition", "kind": "local"}},
+    "kind": "binary"}},
+  {"uses": [],
+   "summary": "Builds a desk",
+   "returns": {"name": "Desk", "kind": "named"},
+   "params": [{"ty": {"kind": "int"}, "name": "hours"}],
+   "name": "freshDesk",
+   "body":
+   {"type": "Desk",
+    "kind": "record",
+    "fields":
+    [{"value":
+      {"right": {"value": 0, "kind": "int"},
+       "op": "gt",
+       "left": {"name": "hours", "kind": "local"},
+       "kind": "binary"},
+      "name": "isOpen"},
+     {"value": {"name": "hours", "kind": "local"}, "name": "hours"}]}},
+  {"uses": [],
+   "summary": "Reads a record under a key",
+   "returns": {"name": "Copy", "kind": "named"},
+   "params":
+   [{"ty":
+     {"value": {"name": "Copy", "kind": "named"},
+      "kind": "map",
+      "key": {"name": "CopyId", "kind": "named"}},
+     "name": "found"},
+    {"ty": {"name": "CopyId", "kind": "named"}, "name": "id"}],
+   "name": "copyAt",
+   "body":
+   {"map": {"name": "found", "kind": "local"},
+    "kind": "mapGet",
+    "key": {"name": "id", "kind": "local"}}},
+  {"uses": [],
+   "summary": "Reads a union under a key",
+   "returns": {"name": "Slot", "kind": "named"},
+   "params":
+   [{"ty":
+     {"value": {"name": "Slot", "kind": "named"},
+      "kind": "map",
+      "key": {"name": "CopyId", "kind": "named"}},
+     "name": "found"},
+    {"ty": {"name": "CopyId", "kind": "named"}, "name": "id"}],
+   "name": "slotAt",
+   "body":
+   {"map": {"name": "found", "kind": "local"},
+    "kind": "mapGet",
+    "key": {"name": "id", "kind": "local"}}},
+  {"uses": [],
+   "summary": "Reads a union with a value under a key",
+   "returns": {"name": "Place", "kind": "named"},
+   "params":
+   [{"ty":
+     {"value": {"name": "Place", "kind": "named"},
+      "kind": "map",
+      "key": {"name": "CopyId", "kind": "named"}},
+     "name": "found"},
+    {"ty": {"name": "CopyId", "kind": "named"}, "name": "id"}],
+   "name": "placeAt",
+   "body":
+   {"map": {"name": "found", "kind": "local"},
+    "kind": "mapGet",
+    "key": {"name": "id", "kind": "local"}}},
+  {"uses": [],
+   "summary": "Reads a union under a key",
+   "returns": {"name": "CopyState", "kind": "named"},
+   "params":
+   [{"ty":
+     {"value": {"name": "CopyState", "kind": "named"},
+      "kind": "map",
+      "key": {"name": "CopyId", "kind": "named"}},
+     "name": "found"},
+    {"ty": {"name": "CopyId", "kind": "named"}, "name": "id"}],
+   "name": "stateAt",
+   "body":
+   {"map": {"name": "found", "kind": "local"},
+    "kind": "mapGet",
+    "key": {"name": "id", "kind": "local"}}},
+  {"uses": [],
+   "summary": "Reads an enum under a key",
+   "returns": {"name": "Condition", "kind": "named"},
+   "params":
+   [{"ty":
+     {"value": {"name": "Condition", "kind": "named"},
+      "kind": "map",
+      "key": {"name": "CopyId", "kind": "named"}},
+     "name": "found"},
+    {"ty": {"name": "CopyId", "kind": "named"}, "name": "id"}],
+   "name": "conditionAt",
+   "body":
+   {"map": {"name": "found", "kind": "local"},
+    "kind": "mapGet",
+    "key": {"name": "id", "kind": "local"}}},
+  {"uses": [],
+   "summary": "Reads an option under a key",
+   "returns": {"kind": "option", "inner": {"name": "Remark", "kind": "named"}},
+   "params":
+   [{"ty":
+     {"value": {"kind": "option", "inner": {"name": "Remark", "kind": "named"}},
+      "kind": "map",
+      "key": {"name": "CopyId", "kind": "named"}},
+     "name": "found"},
+    {"ty": {"name": "CopyId", "kind": "named"}, "name": "id"}],
+   "name": "remarkAt",
+   "body":
+   {"map": {"name": "found", "kind": "local"},
+    "kind": "mapGet",
+    "key": {"name": "id", "kind": "local"}}},
+  {"uses": [],
+   "summary": "Reads a set under a key",
+   "returns": {"kind": "set", "elem": {"name": "ShelfCode", "kind": "named"}},
+   "params":
+   [{"ty":
+     {"value": {"kind": "set", "elem": {"name": "ShelfCode", "kind": "named"}},
+      "kind": "map",
+      "key": {"name": "CopyId", "kind": "named"}},
+     "name": "found"},
+    {"ty": {"name": "CopyId", "kind": "named"}, "name": "id"}],
+   "name": "tagsAt",
+   "body":
+   {"map": {"name": "found", "kind": "local"},
+    "kind": "mapGet",
+    "key": {"name": "id", "kind": "local"}}},
+  {"uses": [],
+   "summary": "Reads a map under a key",
+   "returns":
+   {"value": {"kind": "int"},
+    "kind": "map",
+    "key": {"name": "ReaderId", "kind": "named"}},
+   "params":
+   [{"ty":
+     {"value":
+      {"value": {"kind": "int"},
+       "kind": "map",
+       "key": {"name": "ReaderId", "kind": "named"}},
+      "kind": "map",
+      "key": {"name": "CopyId", "kind": "named"}},
+     "name": "found"},
+    {"ty": {"name": "CopyId", "kind": "named"}, "name": "id"}],
+   "name": "marksAt",
+   "body":
+   {"map": {"name": "found", "kind": "local"},
+    "kind": "mapGet",
+    "key": {"name": "id", "kind": "local"}}},
+  {"uses": [],
+   "summary": "Reads a duration under a key",
+   "returns": {"name": "Duration", "kind": "named"},
+   "params":
+   [{"ty":
+     {"value": {"name": "Duration", "kind": "named"},
+      "kind": "map",
+      "key": {"name": "CopyId", "kind": "named"}},
+     "name": "found"},
+    {"ty": {"name": "CopyId", "kind": "named"}, "name": "id"}],
+   "name": "restAt",
+   "body":
+   {"map": {"name": "found", "kind": "local"},
+    "kind": "mapGet",
+    "key": {"name": "id", "kind": "local"}}},
+  {"uses": [],
+   "summary": "Reads a Boolean under a key",
+   "returns": {"kind": "bool"},
+   "params":
+   [{"ty":
+     {"value": {"kind": "bool"},
+      "kind": "map",
+      "key": {"name": "CopyId", "kind": "named"}},
+     "name": "found"},
+    {"ty": {"name": "CopyId", "kind": "named"}, "name": "id"}],
+   "name": "lostAt",
+   "body":
+   {"map": {"name": "found", "kind": "local"},
+    "kind": "mapGet",
+    "key": {"name": "id", "kind": "local"}}},
+  {"uses": [],
+   "summary": "Reads a number under a key",
+   "returns": {"kind": "int"},
+   "params":
+   [{"ty":
+     {"value": {"kind": "int"},
+      "kind": "map",
+      "key": {"name": "CopyId", "kind": "named"}},
+     "name": "found"},
+    {"ty": {"name": "CopyId", "kind": "named"}, "name": "id"}],
+   "name": "visitsAt",
+   "body":
+   {"map": {"name": "found", "kind": "local"},
+    "kind": "mapGet",
+    "key": {"name": "id", "kind": "local"}}},
+  {"uses": [],
+   "summary": "Reads a text value under a key",
+   "returns": {"name": "ShelfCode", "kind": "named"},
+   "params":
+   [{"ty":
+     {"value": {"name": "ShelfCode", "kind": "named"},
+      "kind": "map",
+      "key": {"name": "CopyId", "kind": "named"}},
+     "name": "found"},
+    {"ty": {"name": "CopyId", "kind": "named"}, "name": "id"}],
+   "name": "codeAt",
+   "body":
+   {"map": {"name": "found", "kind": "local"},
+    "kind": "mapGet",
+    "key": {"name": "id", "kind": "local"}}},
+  {"uses": [],
+   "summary": "Reads an identifier under a key",
+   "returns": {"name": "ReaderId", "kind": "named"},
+   "params":
+   [{"ty":
+     {"value": {"name": "ReaderId", "kind": "named"},
+      "kind": "map",
+      "key": {"name": "CopyId", "kind": "named"}},
+     "name": "found"},
+    {"ty": {"name": "CopyId", "kind": "named"}, "name": "id"}],
+   "name": "holderAt",
+   "body":
+   {"map": {"name": "found", "kind": "local"},
+    "kind": "mapGet",
+    "key": {"name": "id", "kind": "local"}}},
+  {"uses": [],
+   "summary": "Compares the label of a copy",
+   "returns": {"kind": "bool"},
+   "params":
+   [{"ty": {"name": "CopyId", "kind": "named"}, "name": "id"},
+    {"ty": {"name": "ShelfCode", "kind": "named"}, "name": "code"}],
+   "name": "labelMatches",
+   "body":
+   {"right": {"name": "code", "kind": "local"},
+    "op": "eq",
+    "left":
+    {"name": "labelOf",
+     "kind": "external",
+     "args": [{"name": "id", "kind": "local"}]},
+    "kind": "binary"}},
+  {"uses": [],
+   "summary": "Reports whether two copies are in shelf order",
+   "returns": {"kind": "bool"},
+   "params":
+   [{"ty": {"name": "CopyId", "kind": "named"}, "name": "first"},
+    {"ty": {"name": "CopyId", "kind": "named"}, "name": "second"}],
+   "name": "inOrder",
+   "body":
+   {"right":
+    {"operand":
+     {"name": "precedes",
+      "kind": "external",
+      "args":
+      [{"name": "second", "kind": "local"},
+       {"name": "first", "kind": "local"}]},
+     "kind": "not"},
+    "op": "and",
+    "left":
+    {"name": "precedes",
+     "kind": "external",
+     "args":
+     [{"name": "first", "kind": "local"}, {"name": "second", "kind": "local"}]},
+    "kind": "binary"}},
+  {"uses": [],
+   "summary": "Matches a reading as a whole",
+   "returns": {"kind": "bool"},
+   "params":
+   [{"ty": {"name": "ShelfCode", "kind": "named"}, "name": "code"},
+    {"ty": {"name": "CopyId", "kind": "named"}, "name": "id"}],
+   "name": "labelledAs",
+   "body":
+   {"scrutineeTy":
+    {"ok": {"name": "CopyId", "kind": "named"},
+     "kind": "result",
+     "err": {"name": "LabelError", "kind": "named"}},
+    "scrutinee":
+    {"name": "scanLabel",
+     "kind": "external",
+     "args": [{"name": "code", "kind": "local"}]},
+    "kind": "match",
+    "branches":
+    [{"variant": "ok",
+      "body":
+      {"right": {"name": "id", "kind": "local"},
+       "op": "eq",
+       "left": {"name": "found", "kind": "local"},
+       "kind": "binary"},
+      "binder": "found"},
+     {"variant": "error",
+      "body":
+      {"right": {"type": "LabelError", "name": "Unreadable", "kind": "variant"},
+       "op": "eq",
+       "left": {"name": "reason", "kind": "local"},
+       "kind": "binary"},
+      "binder": "reason"}]}},
+  {"uses": [],
+   "summary": "Matches each failure of a reading",
+   "returns": {"kind": "int"},
+   "params": [{"ty": {"name": "ShelfCode", "kind": "named"}, "name": "code"}],
+   "name": "labelProblem",
+   "body":
+   {"scrutineeTy":
+    {"ok": {"name": "CopyId", "kind": "named"},
+     "kind": "result",
+     "err": {"name": "LabelError", "kind": "named"}},
+    "scrutinee":
+    {"name": "scanLabel",
+     "kind": "external",
+     "args": [{"name": "code", "kind": "local"}]},
+    "kind": "match",
+    "branches":
+    [{"variant": "ok", "body": {"value": 0, "kind": "int"}},
+     {"variant": "Unreadable", "body": {"value": 1, "kind": "int"}},
+     {"variant": "Foreign",
+      "body":
+      {"whenTrue": {"value": 2, "kind": "int"},
+       "whenFalse": {"value": 3, "kind": "int"},
+       "kind": "if",
+       "cond":
+       {"right": {"name": "code", "kind": "local"},
+        "op": "eq",
+        "left": {"name": "other", "kind": "local"},
+        "kind": "binary"}},
+      "binder": "other"}]}},
+  {"uses": [],
+   "summary": "Reports whether the label of a copy reads back",
+   "returns": {"kind": "bool"},
+   "params": [{"ty": {"name": "CopyId", "kind": "named"}, "name": "id"}],
+   "name": "isReadable",
+   "body":
+   {"scrutineeTy":
+    {"ok": {"name": "CopyId", "kind": "named"},
+     "kind": "result",
+     "err": {"name": "LabelError", "kind": "named"}},
+    "scrutinee":
+    {"name": "scanLabel",
+     "kind": "external",
+     "args":
+     [{"name": "labelOf",
+       "kind": "external",
+       "args": [{"name": "id", "kind": "local"}]}]},
+    "kind": "match",
+    "branches":
+    [{"variant": "ok",
+      "body":
+      {"right": {"name": "id", "kind": "local"},
+       "op": "eq",
+       "left": {"name": "found", "kind": "local"},
+       "kind": "binary"},
+      "binder": "found"},
+     {"variant": "error",
+      "body": {"value": false, "kind": "bool"},
+      "binder": "reason"}]}}],
+ "format": "saniwa.ir",
+ "externals":
+ [{"summary": "Prints the label of a copy",
+   "returns": {"name": "ShelfCode", "kind": "named"},
+   "params": [{"ty": {"name": "CopyId", "kind": "named"}, "name": "id"}],
+   "name": "labelOf",
+   "basis": "lending/label"},
+  {"summary": "Reads a label",
+   "returns":
+   {"ok": {"name": "CopyId", "kind": "named"},
+    "kind": "result",
+    "err": {"name": "LabelError", "kind": "named"}},
+   "params": [{"ty": {"name": "ShelfCode", "kind": "named"}, "name": "code"}],
+   "name": "scanLabel",
+   "basis": "lending/label"},
+  {"summary": "Orders two copies on a shelf",
+   "returns": {"kind": "bool"},
+   "params":
+   [{"ty": {"name": "CopyId", "kind": "named"}, "name": "first"},
+    {"ty": {"name": "CopyId", "kind": "named"}, "name": "second"}],
+   "name": "precedes",
+   "basis": "lending/label"}],
+ "events":
+ [{"name": "CopyLent",
+   "maker": "lend",
+   "fields":
+   [{"ty": {"name": "CopyId", "kind": "named"}, "name": "copy"},
+    {"ty": {"name": "ReaderId", "kind": "named"}, "name": "reader"},
+    {"ty": {"kind": "int"}, "name": "at"}]},
+  {"name": "LendRefused",
+   "maker": "lend",
+   "fields": [{"ty": {"name": "ReaderId", "kind": "named"}, "name": "reader"}]},
+  {"name": "ReaderChecked",
+   "maker": "checkReader",
+   "fields":
+   [{"ty": {"name": "ReaderId", "kind": "named"}, "name": "reader"},
+    {"ty": {"kind": "int"}, "name": "at"}]}],
+ "documents":
+ [{"version": "2",
+   "url": "https://example.org/library/rules",
+   "title": "Lending rules of the town library",
+   "status": "standard",
+   "keywords":
+   {"statement": "The words MUST and MAY have the meanings of RFC 2119",
+    "section": "1"},
+   "id": "library-rules",
+   "date": "2024-02-29"},
+  {"version": "draft 1",
+   "url": "https://example.org/library/notes",
+   "title": "Notes of the town library",
+   "status": "draft",
+   "id": "library-notes",
+   "date": "2024-03-01"}],
+ "designDecisions":
+ [{"summary": "A copy has one holder",
+   "relates": ["library-rules/loan", "library-rules/loan/shelf"],
+   "reason": "One reader can hold a copy at a time",
+   "id": "catalogue/one-holder"},
+  {"summary": "Fixed values of the catalogue",
+   "relates": [],
+   "reason": "The examples need small values",
+   "id": "catalogue/values"}],
+ "counterexamples": [],
+ "constants":
+ [{"value": {"seconds": 3, "kind": "duration"},
+   "ty": {"name": "Duration", "kind": "named"},
+   "name": "loanPeriod",
+   "basis": "lending/default"},
+  {"value": {"value": 1, "kind": "int"},
+   "ty": {"kind": "int"},
+   "name": "loanLimit",
+   "basis": "lending/default"},
+  {"value": {"value": "staff", "type": "ReaderId", "kind": "text"},
+   "ty": {"name": "ReaderId", "kind": "named"},
+   "name": "staff",
+   "basis": "lending/default"},
+  {"value": {"value": "", "type": "HomePage", "kind": "text"},
+   "ty": {"name": "HomePage", "kind": "named"},
+   "name": "homePage",
+   "basis": "lending/default"},
+  {"value":
+   {"type": "Copy",
+    "kind": "record",
+    "fields":
+    [{"value": {"type": "CopyState", "name": "Available", "kind": "variant"},
+      "name": "state"},
+     {"value": {"type": "Condition", "name": "Worn", "kind": "variant"},
+      "name": "condition"},
+     {"value": {"type": "Place", "name": "Cart", "kind": "variant"},
+      "name": "place"},
+     {"value": {"value": 2, "kind": "int"}, "name": "visits"},
+     {"value": {"value": false, "kind": "bool"}, "name": "lost"},
+     {"value":
+      {"value": {"value": "spare", "type": "Remark", "kind": "text"},
+       "kind": "some"},
+      "name": "remark"},
+     {"value": {"seconds": 1, "kind": "duration"}, "name": "rest"},
+     {"value":
+      {"kind": "setLit",
+       "items": [{"value": "A-1", "type": "ShelfCode", "kind": "text"}],
+       "elem": {"name": "ShelfCode", "kind": "named"}},
+      "name": "tags"},
+     {"value":
+      {"value": {"kind": "int"},
+       "kind": "mapLit",
+       "key": {"name": "ReaderId", "kind": "named"},
+       "entries":
+       [{"value": {"value": 1, "kind": "int"},
+         "key": {"name": "staff", "kind": "const"}}]},
+      "name": "marks"}]},
+   "ty": {"name": "Copy", "kind": "named"},
+   "name": "spare",
+   "basis": "lending/default"},
+  {"value":
+   {"value": {"kind": "int"},
+    "kind": "mapLit",
+    "key": {"name": "ReaderId", "kind": "named"},
+    "entries":
+    [{"value": {"value": 1, "kind": "int"},
+      "key": {"value": "ann", "type": "ReaderId", "kind": "text"}},
+     {"value": {"name": "loanLimit", "kind": "const"},
+      "key": {"name": "staff", "kind": "const"}}]},
+   "ty":
+   {"value": {"kind": "int"},
+    "kind": "map",
+    "key": {"name": "ReaderId", "kind": "named"}},
+   "name": "quotas",
+   "basis": "lending/default"},
+  {"value":
+   {"kind": "call", "fn": "dueDate", "args": [{"value": 0, "kind": "int"}]},
+   "ty": {"kind": "int"},
+   "name": "firstDue",
+   "basis": "lending/default"}],
+ "claims":
+ [{"variables": [{"ty": {"name": "Copy", "kind": "named"}, "name": "copy"}],
+   "title": "A borrowed copy cannot be lent",
+   "proof": "pending",
+   "premise":
+   {"operand":
+    {"value":
+     {"kind": "call",
+      "fn": "isAvailable",
+      "args":
+      [{"type": "Copy",
+        "target": {"name": "copy", "kind": "local"},
+        "name": "state",
+        "kind": "field"}]},
+     "kind": "holds"},
+    "kind": "not"},
+   "conclusion":
+   {"value":
+    {"kind": "call",
+     "fn": "available",
+     "args": [{"name": "copy", "kind": "local"}]},
+    "kind": "isError"}},
+  {"variables": [{"ty": {"name": "CopyId", "kind": "named"}, "name": "id"}],
+   "title": "An unknown loan cannot be returned",
+   "proof": "external",
+   "premise":
+   {"value":
+    {"operand":
+     {"set": {"map": {"name": "loans", "kind": "state"}, "kind": "mapKeys"},
+      "kind": "contains",
+      "item": {"name": "id", "kind": "local"}},
+     "kind": "not"},
+    "kind": "holds"},
+   "conclusion":
+   {"transition": "returnCopy",
+    "kind": "isDisabled",
+    "args": [{"name": "id", "kind": "local"}]}},
+  {"variables":
+   [{"ty": {"kind": "int"}, "name": "now"},
+    {"ty": {"name": "ReaderId", "kind": "named"}, "name": "reader"}],
+   "title": "A due date follows the loan",
+   "proof": "pending",
+   "premise":
+   {"right":
+    {"right":
+     {"operand":
+      {"value":
+       {"kind": "call",
+        "fn": "isStaff",
+        "args": [{"name": "reader", "kind": "local"}]},
+       "kind": "holds"},
+      "kind": "not"},
+     "left":
+     {"value":
+      {"kind": "call",
+       "fn": "isStaff",
+       "args": [{"name": "reader", "kind": "local"}]},
+      "kind": "holds"},
+     "kind": "or"},
+    "left":
+    {"right":
+     {"kind": "call",
+      "fn": "dueDate",
+      "args": [{"name": "now", "kind": "local"}]},
+     "op": "eq",
+     "left":
+     {"kind": "call",
+      "fn": "dueDate",
+      "args": [{"name": "now", "kind": "local"}]},
+     "kind": "compare"},
+    "kind": "and"},
+   "conclusion":
+   {"value":
+    {"kind": "call",
+     "fn": "waited",
+     "args":
+     [{"name": "now", "kind": "local"},
+      {"name": "now", "kind": "local"},
+      {"name": "loanPeriod", "kind": "const"}]},
+    "kind": "holds"}},
+  {"variables": [{"ty": {"name": "CopyId", "kind": "named"}, "name": "id"}],
+   "title": "A label that reads back names its copy",
+   "proof": "pending",
+   "premise":
+   {"value":
+    {"kind": "call",
+     "fn": "isReadable",
+     "args": [{"name": "id", "kind": "local"}]},
+    "kind": "holds"},
+   "conclusion":
+   {"value":
+    {"kind": "call",
+     "fn": "labelledAs",
+     "args":
+     [{"name": "labelOf",
+       "kind": "external",
+       "args": [{"name": "id", "kind": "local"}]},
+      {"name": "id", "kind": "local"}]},
+    "kind": "holds"}},
+  {"variables":
+   [{"ty": {"name": "ShelfCode", "kind": "named"}, "name": "code"}],
+   "title": "An unreadable label is a problem",
+   "proof": "pending",
+   "premise":
+   {"value":
+    {"name": "scanLabel",
+     "kind": "external",
+     "args": [{"name": "code", "kind": "local"}]},
+    "kind": "isError"},
+   "conclusion":
+   {"operand":
+    {"right": {"value": 0, "kind": "int"},
+     "op": "eq",
+     "left":
+     {"kind": "call",
+      "fn": "labelProblem",
+      "args": [{"name": "code", "kind": "local"}]},
+     "kind": "compare"},
+    "kind": "not"}}],
+ "choices":
+ [{"value":
+   {"kind": "setLit",
+    "items":
+    [{"value": "A-1", "type": "ShelfCode", "kind": "text"},
+     {"value": "B-2", "type": "ShelfCode", "kind": "text"}],
+    "elem": {"name": "ShelfCode", "kind": "named"}},
+   "ty": {"kind": "set", "elem": {"name": "ShelfCode", "kind": "named"}},
+   "name": "shelves"},
+  {"value":
+   {"kind": "setLit",
+    "items":
+    [{"type": "Condition", "name": "Good", "kind": "variant"},
+     {"type": "Condition", "name": "Worn", "kind": "variant"}],
+    "elem": {"name": "Condition", "kind": "named"}},
+   "ty": {"kind": "set", "elem": {"name": "Condition", "kind": "named"}},
+   "name": "conditions",
+   "basis": "lending/default"},
+  {"value":
+   {"kind": "setLit",
+    "items":
+    [{"value": "A-1", "type": "ShelfCode", "kind": "text"},
+     {"value": "C-3", "type": "ShelfCode", "kind": "text"}],
+    "elem": {"name": "ShelfCode", "kind": "named"}},
+   "ty": {"kind": "set", "elem": {"name": "ShelfCode", "kind": "named"}},
+   "name": "labels"},
+  {"value":
+   {"kind": "setLit",
+    "items":
+    [{"value": "ann", "type": "ReaderId", "kind": "text"},
+     {"value": "bob", "type": "ReaderId", "kind": "text"},
+     {"name": "staff", "kind": "const"}],
+    "elem": {"name": "ReaderId", "kind": "named"}},
+   "ty": {"kind": "set", "elem": {"name": "ReaderId", "kind": "named"}},
+   "name": "newcomers"},
+  {"value":
+   {"kind": "setLit",
+    "items": [{"value": 0, "kind": "int"}, {"value": 1, "kind": "int"}],
+    "elem": {"kind": "int"}},
+   "ty": {"kind": "set", "elem": {"kind": "int"}},
+   "name": "usages"}],
+ "bases":
+ [{"title": "A worn copy stays at the desk",
+   "items":
+   [{"treatment":
+     {"reason": "Only the condition of the copy is checked.",
+      "kind": "partial"},
+     "kind": "requirement",
+     "id": "library-rules/loan"}],
+   "id": "lending/condition"},
+  {"title": "The catalogue starts with fixed values",
+   "items": [{"kind": "decision", "id": "catalogue/values"}],
+   "id": "lending/default"},
+  {"title": "A loan has a due date",
+   "items": [{"kind": "decision", "id": "catalogue/one-holder"}],
+   "id": "lending/due"},
+  {"title": "A duration is counted in seconds",
+   "items": [{"kind": "decision", "id": "catalogue/values"}],
+   "id": "lending/duration"},
+  {"title": "A lost copy cannot be lent",
+   "items":
+   [{"treatment":
+     {"reason": "The rules do not mention lost copies.", "kind": "stricter"},
+     "kind": "requirement",
+     "id": "library-rules/loan"}],
+   "id": "lending/held"},
+  {"title": "A home page is a URI",
+   "items": [{"kind": "decision", "id": "catalogue/values"}],
+   "id": "lending/home-page"},
+  {"title": "A copy has one holder",
+   "items": [{"kind": "decision", "id": "catalogue/one-holder"}],
+   "id": "lending/invariant"},
+  {"title": "A label names a copy",
+   "items": [{"kind": "decision", "id": "catalogue/values"}],
+   "id": "lending/label"},
+  {"title": "A reader has a limit on loans",
+   "items":
+   [{"treatment": {"kind": "asRequired"},
+     "kind": "requirement",
+     "id": "library-rules/loan"}],
+   "id": "lending/limit"},
+  {"title": "Only a registered reader can borrow",
+   "items":
+   [{"treatment": {"kind": "asRequired"},
+     "kind": "requirement",
+     "id": "library-rules/loan"}],
+   "id": "lending/reader"},
+  {"title": "Only a copy on the shelf can be lent",
+   "items":
+   [{"treatment": {"kind": "asRequired"},
+     "kind": "requirement",
+     "id": "library-rules/loan/shelf"}],
+   "id": "lending/shelf"},
+  {"title": "A shelf code is short",
+   "items": [{"kind": "decision", "id": "catalogue/values"}],
+   "id": "lending/shelf-code"}],
+ "applications":
+ [{"unchanged":
+   ["readers",
+    "tickets",
+    "clock",
+    "refusals",
+    "flagged",
+    "latest",
+    "desk",
+    "home"],
+   "steps":
+   [{"variable": "copies",
+     "value":
+     {"value":
+      {"updates":
+       [{"value":
+         {"type": "CopyState",
+          "payload":
+          {"type": "CopyLent",
+           "target": {"name": "lent", "kind": "local"},
+           "name": "reader",
+           "kind": "field"},
+          "name": "Borrowed",
+          "kind": "variant"},
+         "name": "state"}],
+       "type": "Copy",
+       "target":
+       {"map": {"name": "copies", "kind": "state"},
+        "kind": "mapGet",
+        "key":
+        {"type": "CopyLent",
+         "target": {"name": "lent", "kind": "local"},
+         "name": "copy",
+         "kind": "field"}},
+       "kind": "with"},
+      "map": {"name": "copies", "kind": "state"},
+      "kind": "mapPut",
+      "key":
+      {"type": "CopyLent",
+       "target": {"name": "lent", "kind": "local"},
+       "name": "copy",
+       "kind": "field"}},
+     "kind": "assign"},
+    {"variable": "loans",
+     "value":
+     {"value":
+      {"type": "CopyLent",
+       "target": {"name": "lent", "kind": "local"},
+       "name": "reader",
+       "kind": "field"},
+      "map": {"name": "loans", "kind": "state"},
+      "kind": "mapPut",
+      "key":
+      {"type": "CopyLent",
+       "target": {"name": "lent", "kind": "local"},
+       "name": "copy",
+       "kind": "field"}},
+     "kind": "assign"},
+    {"variable": "due",
+     "value":
+     {"value":
+      {"right":
+       {"value": {"name": "loanPeriod", "kind": "const"}, "kind": "seconds"},
+       "op": "add",
+       "left":
+       {"type": "CopyLent",
+        "target": {"name": "lent", "kind": "local"},
+        "name": "at",
+        "kind": "field"},
+       "kind": "binary"},
+      "map": {"name": "due", "kind": "state"},
+      "kind": "mapPut",
+      "key":
+      {"type": "CopyLent",
+       "target": {"name": "lent", "kind": "local"},
+       "name": "copy",
+       "kind": "field"}},
+     "kind": "assign"}],
+   "event": "CopyLent",
+   "binder": "lent"},
+  {"unchanged":
+   ["copies",
+    "readers",
+    "tickets",
+    "clock",
+    "due",
+    "loans",
+    "flagged",
+    "latest",
+    "desk",
+    "home"],
+   "steps":
+   [{"variable": "refusals",
+     "value":
+     {"right":
+      {"kind": "setLit",
+       "items":
+       [{"type": "LendRefused",
+         "target": {"name": "refused", "kind": "local"},
+         "name": "reader",
+         "kind": "field"}],
+       "elem": {"name": "ReaderId", "kind": "named"}},
+      "left": {"name": "refusals", "kind": "state"},
+      "kind": "union"},
+     "kind": "assign"}],
+   "event": "LendRefused",
+   "binder": "refused"}],
+ "actors":
+ [{"title": "Lending desk", "name": "Desk"},
+  {"title": "Library reader", "name": "Reader"}],
+ "actions":
+ [{"usesHistory": false,
+   "uses": [],
+   "summary": "A reader joins",
+   "steps":
+   [{"transition": "enrol",
+     "kind": "run",
+     "args": [{"name": "reader", "kind": "local"}]}],
+   "name": "join",
+   "binds":
+   [{"name": "reader",
+     "kind": "pick",
+     "generated": false,
+     "from": {"name": "newcomers", "kind": "choices"}}],
+   "attacker": false},
+  {"usesHistory": false,
+   "uses": [],
+   "summary": "A copy comes back",
+   "steps":
+   [{"transition": "returnCopy",
+     "kind": "run",
+     "args": [{"name": "id", "kind": "local"}],
+     "additional":
+     {"steps":
+      [{"kind": "require",
+        "cond":
+        {"operand":
+         {"right": {"name": "staff", "kind": "const"},
+          "op": "eq",
+          "left": {"name": "holder", "kind": "local"},
+          "kind": "binary"},
+         "kind": "not"}},
+       {"variable": "refusals",
+        "value":
+        {"right":
+         {"kind": "setLit",
+          "items": [{"name": "holder", "kind": "local"}],
+          "elem": {"name": "ReaderId", "kind": "named"}},
+         "left": {"name": "refusals", "kind": "state"},
+         "kind": "union"},
+        "kind": "assign"}],
+      "binder": "holder"}}],
+   "response":
+   {"reason": "The desk answers in person", "kind": "withoutResponse"},
+   "name": "bringBack",
+   "binds":
+   [{"name": "id",
+     "kind": "pick",
+     "generated": false,
+     "from": {"map": {"name": "loans", "kind": "state"}, "kind": "mapKeys"}}],
+   "attacker": false},
+  {"usesHistory": false,
+   "uses": [],
+   "summary": "A copy comes back through another transition",
+   "steps":
+   [{"transition": "relay",
+     "kind": "run",
+     "args": [{"name": "id", "kind": "local"}]}],
+   "name": "bringBackQuietly",
+   "binds":
+   [{"name": "id",
+     "kind": "pick",
+     "generated": false,
+     "from": {"map": {"name": "loans", "kind": "state"}, "kind": "mapKeys"}}],
+   "attacker": false},
+  {"usesHistory": true,
+   "uses": [],
+   "summary": "A reader borrows a copy",
+   "steps":
+   [{"transition": "checkOut",
+     "kind": "run",
+     "args":
+     [{"name": "id", "kind": "local"},
+      {"name": "reader", "kind": "local"},
+      {"name": "used", "kind": "local"}]}],
+   "name": "borrow",
+   "binds":
+   [{"name": "id",
+     "kind": "pick",
+     "generated": false,
+     "from": {"map": {"name": "copies", "kind": "state"}, "kind": "mapKeys"}},
+    {"name": "reader",
+     "kind": "pick",
+     "generated": false,
+     "from": {"name": "readers", "kind": "state"}},
+    {"name": "ticket",
+     "kind": "pick",
+     "generated": true,
+     "from": {"name": "tickets", "kind": "state"}},
+    {"name": "used",
+     "kind": "pick",
+     "generated": false,
+     "from": {"name": "usages", "kind": "choices"}}],
+   "attacker": false},
+  {"usesHistory": false,
+   "uses": [],
+   "summary": "An attacker changes a copy that is not theirs",
+   "steps":
+   [{"kind": "require",
+     "cond":
+     {"operand":
+      {"type": "Copy",
+       "target": {"name": "copy", "kind": "local"},
+       "name": "lost",
+       "kind": "field"},
+      "kind": "not"}},
+    {"transition": "inspect",
+     "kind": "run",
+     "args":
+     [{"name": "id", "kind": "local"},
+      {"type": "Condition", "name": "Worn", "kind": "variant"}]}],
+   "name": "spoil",
+   "binds":
+   [{"name": "id",
+     "kind": "pick",
+     "generated": false,
+     "from": {"map": {"name": "copies", "kind": "state"}, "kind": "mapKeys"}},
+    {"name": "copy",
+     "map": {"name": "copies", "kind": "state"},
+     "kind": "letKey",
+     "key": {"name": "id", "kind": "local"}}],
+   "attacker": true},
+  {"usesHistory": false,
+   "uses": [],
+   "summary": "The desk closes",
+   "steps":
+   [{"kind": "require",
+     "cond":
+     {"type": "Desk",
+      "target": {"name": "desk", "kind": "state"},
+      "name": "isOpen",
+      "kind": "field"}},
+    {"variable": "desk",
+     "value":
+     {"updates":
+      [{"value": {"value": false, "kind": "bool"}, "name": "isOpen"}],
+      "type": "Desk",
+      "target": {"name": "desk", "kind": "state"},
+      "kind": "with"},
+     "kind": "assign"},
+    {"variable": "clock",
+     "value": {"name": "next", "kind": "local"},
+     "kind": "assign"},
+    {"variable": "copies",
+     "value":
+     {"value": {"name": "spare", "kind": "const"},
+      "map": {"name": "copies", "kind": "state"},
+      "kind": "mapPut",
+      "key": {"value": "c3", "type": "CopyId", "kind": "text"}},
+     "kind": "assign"}],
+   "name": "closeDesk",
+   "binds":
+   [{"value":
+     {"right": {"value": 1, "kind": "int"},
+      "op": "add",
+      "left": {"name": "clock", "kind": "state"},
+      "kind": "binary"},
+     "name": "next",
+     "kind": "let"}],
+   "attacker": false},
+  {"usesHistory": false,
+   "uses": [],
+   "summary": "A noted copy is flagged",
+   "steps": [{"transition": "tidy", "kind": "run", "args": []}],
+   "name": "sweep",
+   "binds": [],
+   "attacker": false},
+  {"usesHistory": false,
+   "uses": [],
+   "summary": "A borrowed copy is marked for follow-up",
+   "steps":
+   [{"transition": "reshelve",
+     "kind": "run",
+     "args": [{"name": "id", "kind": "local"}]}],
+   "name": "reclaim",
+   "binds":
+   [{"name": "id",
+     "kind": "pick",
+     "generated": false,
+     "from": {"map": {"name": "copies", "kind": "state"}, "kind": "mapKeys"}}],
+   "attacker": false},
+  {"usesHistory": false,
+   "uses": [],
+   "summary": "A reader looks at a copy",
+   "steps":
+   [{"transition": "noteCopy",
+     "kind": "run",
+     "args": [{"name": "id", "kind": "local"}]}],
+   "response":
+   {"reason": "Looking changes nothing that the reader sees",
+    "kind": "withoutResponse"},
+   "name": "look",
+   "binds":
+   [{"name": "id",
+     "kind": "pick",
+     "generated": false,
+     "from": {"map": {"name": "copies", "kind": "state"}, "kind": "mapKeys"}}],
+   "attacker": false},
+  {"usesHistory": false,
+   "uses": [],
+   "summary": "A copy is marked as shelved",
+   "steps":
+   [{"transition": "shelveCopy",
+     "kind": "run",
+     "args": [{"name": "id", "kind": "local"}]}],
+   "name": "shelve",
+   "binds":
+   [{"name": "id",
+     "kind": "pick",
+     "generated": false,
+     "from": {"map": {"name": "copies", "kind": "state"}, "kind": "mapKeys"}}],
+   "attacker": false},
+  {"usesHistory": false,
+   "uses": [],
+   "summary": "The desk scans a label",
+   "steps":
+   [{"transition": "flagScanned",
+     "kind": "run",
+     "args": [{"name": "code", "kind": "local"}]}],
+   "name": "scan",
+   "binds":
+   [{"name": "code",
+     "kind": "pick",
+     "generated": false,
+     "from": {"name": "labels", "kind": "choices"}}],
+   "attacker": false},
+  {"usesHistory": false,
+   "uses": [],
+   "summary": "A copy with a foreign label is set aside",
+   "steps":
+   [{"transition": "flagForeign",
+     "kind": "run",
+     "args": [{"name": "id", "kind": "local"}]}],
+   "name": "relabel",
+   "binds":
+   [{"name": "id",
+     "kind": "pick",
+     "generated": false,
+     "from": {"map": {"name": "copies", "kind": "state"}, "kind": "mapKeys"}}],
+   "attacker": false}]}

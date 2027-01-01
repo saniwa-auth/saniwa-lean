@@ -110,6 +110,8 @@ theorem addKeepsGenresCovered : Obligation.everyGenreHasABook.add := by
 命題が偽の場合もあります。偽であることは、具体的な状態を使って否定を証明すると示せます。
 
 ```lean
+open Saniwa.Model
+
 theorem uncheckedTerminalBreaks : ¬ Obligation.borrowersAreMembers.borrowUnchecked := by
   intro kept
   have broken := kept ⟨"atlas"⟩ ⟨"eve"⟩ World.initial _ (by decide) rfl

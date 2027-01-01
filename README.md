@@ -17,6 +17,7 @@ Available now:
 - Generating Lean definitions from a model
 - Checking which claims have a proof
 - Proving that invariants hold in every state that a model can reach
+- Writing a model as JSON in the [intermediate representation](docs/ir.md) with `#saniwa_model`
 
 Not available:
 

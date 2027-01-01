@@ -110,6 +110,8 @@ The variables of an obligation of an action are in this order.
 An obligation can also be false. To show this, prove its negation with a concrete state.
 
 ```lean
+open Saniwa.Model
+
 theorem uncheckedTerminalBreaks : ¬ Obligation.borrowersAreMembers.borrowUnchecked := by
   intro kept
   have broken := kept ⟨"atlas"⟩ ⟨"eve"⟩ World.initial _ (by decide) rfl

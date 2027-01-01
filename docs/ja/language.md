@@ -249,6 +249,12 @@ ID は `requirement` や `design_decision` で宣言します。宣言のない 
 
 ## JSON の出力
 
-`#saniwa_ir` は、文字列で指定したパスに JSON ファイルを書き出すコマンドです。ファイルは `fns`・`actions`・`invariants` の3つの配列を持ちます。それぞれ `rule`・`action`・`invariant` を表します。`transition` の手順は、その `transition` を実行する `action` の中に展開されます。根拠の内容は、モデルが参照する位置に埋め込まれます。
+`#saniwa_model` は、モデルを `saniwa.ir` 形式で書き出すコマンドです。この形式は[中間表現](../ir.md)が定義します。コマンドの詳しい説明は[モデルの書き出し](../ir.md#writing-a-model)を参照してください。
 
-この JSON は、[中間表現](../ir.md)が定義する `saniwa.ir` 形式とは別のものです。`format` と `version` のキーがなく、キーの名前やノードの種類も異なります。コマンドがエラーにするモデルと出力に含まれない内容は、[制限事項](limitations.md)を参照してください。
+```lean
+#saniwa_model "lending.json"
+```
+
+古いコマンドの `#saniwa_ir` は、文字列で指定したパスに JSON ファイルを書き出します。ファイルは `fns`・`actions`・`invariants` の3つの配列を持ちます。それぞれ `rule`・`action`・`invariant` を表します。`transition` の手順は、その `transition` を実行する `action` の中に展開されます。根拠の内容は、モデルが参照する位置に埋め込まれます。
+
+この JSON は、`saniwa.ir` 形式とは別のものです。`format` と `version` のキーがなく、キーの名前やノードの種類も異なります。コマンドがエラーにするモデルと出力に含まれない内容は、[制限事項](limitations.md)を参照してください。

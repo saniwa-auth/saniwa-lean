@@ -15,7 +15,8 @@
   - `Prelude.lean`・`Outcome.lean`・`Lemmas.lean`: 生成した定義が使う型と証明用の補題
   - `Preservation.lean`・`Preservation/`: 不変条件の命題と証明、`#check_model`
   - `Ir.lean`: `#saniwa_ir` の出力
-  - `Ir/`: `saniwa.ir` 形式の型定義・JSON の読み書きと、参照・日付・文字列の値の検査
+  - `SourceCheck.lean`: `#saniwa_model` より前にある構文エラーの検出
+  - `Ir/`: `saniwa.ir` 形式の型定義・JSON の読み書き・参照と日付と文字列の値の検査。`#saniwa_model` のための変換も含みます
 - `Saniwa.lean`: ライブラリの最上位モジュール
 - `Tests.lean`・`Tests/`: テスト。テストが読み込むモデルは `Tests/Models/` にあります
 - `docs/`: 文書。日本語版は `docs/ja/` にあります
@@ -39,6 +40,7 @@
 このコマンドは、`Tests` ライブラリをビルドします。検査はビルド中に実行されます。主な検査内容は次のとおりです。
 
 - 生成した Lean の定義と、`#saniwa_ir` の JSON を解釈した結果が一致すること。対象はテストモデルと用意した入力です
+- 生成した Lean の定義と、`#saniwa_model` の JSON を解釈した結果が一致すること。解釈する処理は `docs/ir.md` に従い、言語の実装を使いません
 - 誤ったモデルに対して、想定したエラーメッセージが出ること
 - 作成元以外ではイベントの値を組み立てられないこと
 - `saniwa.ir` 形式の文書を読み書きできること。参照・日付・文字列の値の検査が、想定した問題を報告することも対象です
