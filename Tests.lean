@@ -7,6 +7,7 @@ import Tests.Forge
 import Tests.Ids.Duplicate
 import Tests.Ids.Empty
 import Tests.ImportedClaims
+import Tests.Ir
 import Tests.Load
 import Tests.OptionalEvent
 import Tests.Prelude
