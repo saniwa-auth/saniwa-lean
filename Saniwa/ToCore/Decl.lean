@@ -149,7 +149,8 @@ partial def freeVars (env : Environment) (stx : Syntax) (bound : List String := 
   let bare (a : Syntax) (t : Ty) : Option (String × Ty × Syntax) :=
     if a.getNumArgs == 1 && a[0].isIdent && a[0].getId.components.length == 1 then
       let v := nameOf a[0]
-      if !bound.contains v && (externOf env v).isNone && !state.any (·.1 == v) &&
+      if !bound.contains v && (externOf env v).isNone && (externalOf env v).isNone &&
+          !state.any (·.1 == v) &&
           (constantOf env (some t) v).isNone then
         some (v, t, a[0])
       else none
@@ -160,7 +161,7 @@ partial def freeVars (env : Environment) (stx : Syntax) (bound : List String := 
       let params : List Ty := match ruleOf env n, transitionOf env n with
         | some r, _ => r.paramTys
         | _, some t => t.paramTys
-        | _, _ => ((externOf env n).map (·.1)).getD []
+        | _, _ => (((externalOf env n).map (·.paramTys)) <|> (externOf env n).map (·.1)).getD []
       (stx[2].getSepArgs.toList.zip params).filterMap fun (a, t) => bare a t
     else []
   let ofMap : List (String × Ty × Syntax) :=

@@ -58,6 +58,12 @@ structure Store where
   written : List String := []
   deriving Inhabited
 
+abbrev Externals := String → List Value → Option Value
+
+structure Program where
+  json : Json
+  externals : Externals := fun _ _ => none
+
 structure Context where
   state : Bindings := []
   history : List (String × Value) := []
@@ -69,8 +75,9 @@ private def arr (j : Json) (k : String) : Except String (List Json) :=
   (j.getObjValAs? (Array Json) k).map (·.toList)
 private def isKind (j : Json) (kind : String) : Bool := (str j "kind").toOption == some kind
 
-def find (model : Json) (section_ name : String) (key : String := "name") : Except String Json := do
-  match (← arr model section_).find? fun j => (str j key).toOption == some name with
+def find (model : Program) (section_ name : String) (key : String := "name") :
+    Except String Json := do
+  match (← arr model.json section_).find? fun j => (str j key).toOption == some name with
   | some found => .ok found
   | none => .error s!"no entry {name} in {section_}"
 
@@ -103,14 +110,14 @@ private def bound (cx : Context) (name : String) (v : Value) : Except String Con
   if cx.locals.any (·.1 == name) then .error s!"{name} is bound twice"
   else .ok { cx with locals := (name, v) :: cx.locals }
 
-private def errorCases (model ty : Json) : Except String Bool := do
+private def errorCases (model : Program) (ty : Json) : Except String Bool := do
   unless isKind ty "named" do return false
   let declared ← find model "types" (← str ty "name")
   return !((arr declared "cases").toOption.getD []).isEmpty
 
 mutual
 
-partial def eval (model : Json) (cx : Context) (j : Json) : Except String Value := do
+partial def eval (model : Program) (cx : Context) (j : Json) : Except String Value := do
   let sub (k : String) : Except String Value := do eval model cx (← obj j k)
   let many (k : String) : Except String (List Value) := do (← arr j k).mapM (eval model cx)
   let named : Except String Bindings := do
@@ -194,10 +201,11 @@ partial def eval (model : Json) (cx : Context) (j : Json) : Except String Value 
     let (inner, branch) ← select model cx j
     eval model inner (← obj branch "body")
   | "call" => call model (← str j "fn") (← many "args")
+  | "external" => external model (← str j "name") (← many "args")
   | "marked" => sub "body"
   | kind => .error s!"unknown expression kind: {kind}"
 
-partial def missing (model ty : Json) : Except String Value := do
+partial def missing (model : Program) (ty : Json) : Except String Value := do
   match ← str ty "kind" with
   | "bool" => return .bool false
   | "int" => return .int 0
@@ -207,7 +215,7 @@ partial def missing (model ty : Json) : Except String Value := do
   | "named" => eval model {} (← obj (← find model "types" (← str ty "name")) "missing")
   | kind => .error s!"a type of kind {kind} has no missing value"
 
-partial def select (model : Json) (cx : Context) (j : Json) : Except String (Context × Json) := do
+partial def select (model : Program) (cx : Context) (j : Json) : Except String (Context × Json) := do
   let ty ← obj j "scrutineeTy"
   let branches ← arr j "branches"
   let branchOf (name : String) : Option Json :=
@@ -232,10 +240,12 @@ partial def select (model : Json) (cx : Context) (j : Json) : Except String (Con
   | some binder, none => .error s!"{binder} is bound to a case without a value"
   | none, _ => return (cx, branch)
 
-partial def retype (model ty : Json) (v : Value) : Except String Value := do
+partial def retype (model : Program) (ty : Json) (v : Value) : Except String Value := do
   match ← str ty "kind", v with
   | "option", .option (some x) => return .option (some (← retype model (← obj ty "inner") x))
   | "set", .set items => return .mkSet (← items.mapM (retype model (← obj ty "elem")))
+  | "result", .result ok x =>
+    return .result ok (← retype model (← obj ty (if ok then "ok" else "err")) x)
   | "map", .map _ entries =>
     let keyTy ← obj ty "key"
     let valueTy ← obj ty "value"
@@ -256,20 +266,28 @@ partial def retype (model ty : Json) (v : Value) : Except String Value := do
     return .variant type name (some (← retype model (← obj declared "payload") x))
   | _, v => return v
 
-partial def withParams (model : Json) (declared : Json) (args : List Value) :
+partial def withParams (model : Program) (declared : Json) (args : List Value) :
     Except String Bindings := do
   let params ← arr declared "params"
   unless params.length == args.length do .error "wrong number of arguments"
   (params.zip args).mapM fun (p, v) => do
     return (← str p "name", ← retype model (← obj p "ty") v)
 
-partial def call (model : Json) (name : String) (args : List Value) : Except String Value := do
+partial def external (model : Program) (name : String) (args : List Value) :
+    Except String Value := do
+  let declared ← find model "externals" name
+  let args ← withParams model declared args
+  let some result := model.externals name (args.map (·.2))
+    | .error s!"no implementation of the external {name}"
+  retype model (← obj declared "returns") result
+
+partial def call (model : Program) (name : String) (args : List Value) : Except String Value := do
   let declared ← find model "functions" name
   eval model { locals := ← withParams model declared args } (← obj declared "body")
 
 end
 
-partial def holds (model : Json) (cx : Context) (j : Json) : Except String Bool := do
+partial def holds (model : Program) (cx : Context) (j : Json) : Except String Bool := do
   match ← str j "kind" with
   | "not" => return !(← holds model cx (← obj j "operand"))
   | "and" => return (← holds model cx (← obj j "left")) && (← holds model cx (← obj j "right"))
@@ -292,7 +310,7 @@ partial def holds (model : Json) (cx : Context) (j : Json) : Except String Bool 
     | op => .error s!"unknown operator {op}"
   | kind => .error s!"unknown proposition kind: {kind}"
 
-def requires (model : Json) (name : String) (args : List Value) : Except String Bool := do
+def requires (model : Program) (name : String) (args : List Value) : Except String Bool := do
   let declared ← find model "functions" name
   let cx : Context := { locals := ← withParams model declared args }
   let conditions := (← arr declared "params").filterMap fun p => (p.getObjVal? "requires").toOption
@@ -303,7 +321,7 @@ abbrev Hook := Value → Store → Except String (Option Store)
 
 private def noHook : Hook := fun _ _ => .error "\"also\" is not allowed here"
 
-private def binds (model : Json) (cx : Context) (picks : List Value) :
+private def binds (model : Program) (cx : Context) (picks : List Value) :
     List Json → Except String (Option Context)
   | [] => do
     unless picks.isEmpty do .error "too many picked values"
@@ -326,7 +344,7 @@ private def binds (model : Json) (cx : Context) (picks : List Value) :
       else return none
     | kind => .error s!"unknown binding kind: {kind}"
 
-partial def exec (model : Json) (cx : Context) (hook : Hook) (post : Store) :
+partial def exec (model : Program) (cx : Context) (hook : Hook) (post : Store) :
     List Json → Except String (Option Store)
   | [] => return some post
   | step :: rest => do
@@ -373,18 +391,18 @@ partial def exec (model : Json) (cx : Context) (hook : Hook) (post : Store) :
       next (← exec model inner additional post (← arr callee "steps"))
     | kind => .error s!"unknown statement kind: {kind}"
 
-def initial (model : Json) : Except String Store := do
-  let state ← (← arr model "state").mapM fun v => do
+def initial (model : Program) : Except String Store := do
+  let state ← (← arr model.json "state").mapM fun v => do
     return (← str v "name", ← eval model {} (← obj v "initial"))
-  let history ← (model.getObjValAs? (Array String) "history").map (·.toList)
+  let history ← (model.json.getObjValAs? (Array String) "history").map (·.toList)
   return { state, history := history.map (·, .set []) }
 
-private def enter (model : Json) (store : Store) : Except String Store := do
+private def enter (model : Program) (store : Store) : Except String Store := do
   let state ← store.state.mapM fun (n, v) => do
     return (n, ← retype model (← obj (← find model "state" n) "ty") v)
   return { store with state, written := [] }
 
-private def operate (model declared : Json) (store : Store) (args picks : List Value) :
+private def operate (model : Program) (declared : Json) (store : Store) (args picks : List Value) :
     Except String (Option Store) := do
   let pre ← enter model store
   let locals ← if (declared.getObjVal? "params").toOption.isSome then
@@ -398,15 +416,15 @@ private def operate (model declared : Json) (store : Store) (args picks : List V
     .error "the history changed although usesHistory is false"
   return some post
 
-def transition (model : Json) (name : String) (store : Store) (args : List Value) :
+def transition (model : Program) (name : String) (store : Store) (args : List Value) :
     Except String (Option Store) := do
   operate model (← find model "transitions" name) store args []
 
-def action (model : Json) (name : String) (store : Store) (picks : List Value) :
+def action (model : Program) (name : String) (store : Store) (picks : List Value) :
     Except String (Option Store) := do
   operate model (← find model "actions" name) store [] picks
 
-def invariant (model : Json) (name : String) (store : Store) : Except String Bool := do
+def invariant (model : Program) (name : String) (store : Store) : Except String Bool := do
   let pre ← enter model store
   let formula ← obj (← find model "invariants" name) "formula"
   asBool (← eval model { state := pre.state, history := pre.history } formula)

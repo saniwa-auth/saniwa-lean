@@ -1,5 +1,6 @@
 import Saniwa.Env
 import Saniwa.Vocabulary.Refs
+import Saniwa.External.Grammar
 open Lean Elab Command
 
 namespace Saniwa.Deps
@@ -52,16 +53,17 @@ inductive Shape where
   | type (name : String)
   | value (name : String)
   | state (vars : List String)
+  | external (name : String)
   | other
   deriving Inhabited
 
 def Shape.name? : Shape → Option String
   | .rule n | .transition n _ | .invariant n _ | .action n | .event n _ => some n
-  | .type n | .value n => some n
+  | .type n | .value n | .external n => some n
   | .history | .handler .. | .group _ | .state _ | .other => none
 
 def Shape.provides : Shape → List Key
-  | .rule n | .transition n _ => [.fn n]
+  | .rule n | .transition n _ | .external n => [.fn n]
   | .event n _ => [.eventData n]
   | .history => [.history]
   | .handler e _ => [.handler e]
@@ -89,6 +91,7 @@ private def callHeads (d : Syntax) : Array (Syntax × Bool) :=
     fun s => if s.getKind == ``stmtRun then (s[1], false) else (s[0], true)
 
 private def eventRefs (d : Syntax) : Array Syntax :=
+  if d.getKind == ``saniwaExternal then #[] else
   let idents (s : Syntax) := nodes (·.isIdent) s
   let inside := (nodes (fun _ => true) d).flatMap fun s =>
     let k := s.getKind
@@ -109,7 +112,8 @@ private def typeRefs (d : Syntax) : Array Syntax :=
     if s.getKind == ``tyNamed then idents s
     else if s.getNumArgs == 4 && s[0].isIdent && Env.atomText s[1] == "{" then #[s[0]]
     else #[]
-  if d.getKind == ``saniwaRule then inside ++ ((d[5].getArgs[1]?).map idents).getD #[]
+  if d.getKind == ``saniwaRule || d.getKind == ``saniwaExternal then
+    inside ++ ((d[5].getArgs[1]?).map idents).getD #[]
   else inside
 
 private def shapeOf (d : Syntax) (calls : Array Syntax) : Shape :=
@@ -128,6 +132,7 @@ private def shapeOf (d : Syntax) (calls : Array Syntax) : Shape :=
   else if typeDeclKinds.contains k then .type (Env.declName d)
   else if valueDeclKinds.contains k then .value (Env.declName d)
   else if k == ``saniwaState then .state (d[1].getArgs.toList.map fun line => Env.nameOf line[0])
+  else if k == ``saniwaExternal then .external (Env.declName d)
   else .other
 
 def summarize (d : Syntax) : Summary :=
@@ -159,7 +164,8 @@ def observe : CommandElabM Seen := do
   return {
     has := fun
       | .fn n => Env.builtins.contains n || (Env.externOf env n).isSome ||
-          (Env.ruleOf env n).isSome || (Env.transitionOf env n).isSome
+          (Env.ruleOf env n).isSome || (Env.transitionOf env n).isSome ||
+          (Env.externalOf env n).isSome
       | .eventData e => (Env.eventOf env e).isSome
       | .sealed e => env.contains (Env.subjectName e)
       | .history => !(Env.historyEvents env).isEmpty
@@ -236,7 +242,7 @@ private def declaredNeeds (s : Summary) : Array Need :=
     | .transition .. | .invariant .. | .action _ | .handler .. =>
       #[{ key := .state, ref := s.decl, untilEnd := true }]
     | .group _ | .other => #[{ key := .state, ref := s.decl }]
-    | .rule _ | .event .. | .history | .type _ | .value _ | .state _ => #[]
+    | .rule _ | .event .. | .history | .type _ | .value _ | .state _ | .external _ => #[]
   types ++ values ++ state
 
 def needs (q : Queue) (seen : Seen) (s : Summary) : Array Need :=
@@ -259,7 +265,7 @@ def needs (q : Queue) (seen : Seen) (s : Summary) : Array Need :=
     | .invariant _ (some happened) => #[{ key := .history, ref := happened }]
     | .handler _ unchanged => unchanged.map fun g => { key := .group (Env.nameOf g), ref := g }
     | .transition _ none | .invariant _ none | .action _ | .event .. | .history | .group _
-    | .type _ | .value _ | .state _ | .other => #[]
+    | .type _ | .value _ | .state _ | .external _ | .other => #[]
   s.calls ++ sealedNeeds ++ own ++ declaredNeeds s
 
 private def comingCallee (q : Queue) (s : Summary) (key : Key) : Bool :=

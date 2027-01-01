@@ -52,10 +52,58 @@ isolated show_model_after "../../Models/Declarations/Model/Values.lean"
 /--
 error: constraint ID without a basis: model/nowhere
 ---
-error: the model cannot be written, because no basis is declared for: model/nowhere
+error: the model cannot be written, because a declaration has an error
 -/
 #guard_msgs in
 isolated show_model_after "../../Models/Declarations/Model/Unmarked.lean"
+
+/-- error: the model cannot be written, because no basis is declared for: model/nowhere -/
+#guard_msgs in
+isolated show_model_with
+rule isOpen (flag : Bool) : Bool [model/nowhere]
+  "Reports whether the desk is open"
+  flag
+
+/--
+error: undefined rule or function: isShut
+---
+error: the model cannot be written, because a declaration has an error
+-/
+#guard_msgs in
+isolated show_model_after "../../Models/Declarations/Model/Claim.lean"
+
+/--
+error: unknown document: nowhere. A requirement ID starts with the ID of its document
+---
+error: the model cannot be written, because a declaration has an error
+-/
+#guard_msgs in
+isolated show_model_after "../../Models/Declarations/Model/Source.lean"
+
+/--
+error: the basis title is empty
+---
+error: the model cannot be written, because a declaration has an error
+-/
+#guard_msgs in
+isolated show_model_after "../../Models/Declarations/Model/Untitled.lean"
+
+/--
+error: unspecified cannot be used as an actor name
+---
+error: the model cannot be written, because a declaration has an error
+-/
+#guard_msgs in
+isolated show_model_with
+actor unspecified "Nobody"
+
+/--
+error: Tried or Refusal records Turned cannot be matched on, because Refusal has a case named ok
+---
+error: the model cannot be written, because these declarations have errors: retry
+-/
+#guard_msgs in
+isolated show_model_after "../../Models/Declarations/Model/OutcomeCase.lean"
 
 /--
 error: undefined name: absent

@@ -302,11 +302,25 @@ where
       return .mapPut (info m.ty) m k v
     let (params, ret, isRule, guarded) ← match ruleOf env name with
       | some d => pure (d.paramTys, d.sigTy, true, d.guarded)
-      | none => match externOf env name with
-        | some (ps, r) => pure (ps, r, false, false)
-        | none =>
-          if (← get).awaited.contains name then throw (.internal awaitedCallId)
-          throwErrorAt f s!"undefined rule or function: {name}"
+      | none => match externalOf env name with
+        | some x =>
+          if (externOf env name).isSome then
+            throwErrorAt f
+              s!"{name} is declared with \"external\", but the vocabulary also has a function named {name}. Rename one of them"
+          pure (x.paramTys, x.returns, false, false)
+        | none => match externOf env name with
+          | some (ps, r) => pure (ps, r, false, false)
+          | none =>
+            if (← get).awaited.contains name then throw (.internal awaitedCallId)
+            throwErrorAt f s!"undefined rule or function: {name}"
+    if ctx.caps.closed then
+      if (externalOf env name).isSome then
+        throwErrorAt f
+          s!"a value is fixed, so it cannot use an external function: {name}"
+      let reached := ((ruleOf env name).map (·.usesExternals)).getD []
+      unless reached.isEmpty do
+        throwErrorAt f
+          s!"a value is fixed, so it cannot use an external function: {name} uses {", ".intercalate reached}"
     unless params.length == args.size do
       complain f s!"{name} takes {params.length} arguments, but {args.size} are given"
     let mut outs : Array Core.Expr := #[]

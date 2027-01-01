@@ -27,6 +27,10 @@ union CopyState
   Available
   Borrowed(ReaderId)
 
+union LabelError
+  Unreadable
+  Foreign(ShelfCode)
+
 union Place
   Shelved(ShelfCode)
   Cart
@@ -79,6 +83,9 @@ choices shelves : Set ShelfCode
 choices conditions : Set Condition [lending/default]
   {Good, Worn}
 
+choices labels : Set ShelfCode
+  {"A-1", "C-3"}
+
 choices newcomers : Set ReaderId
   {"ann", "bob", staff}
 
@@ -97,6 +104,15 @@ state
   latest : Option CopyId = None
   desk : Desk = Desk { isOpen : true, hours : 8 }
   home : HomePage = ""
+
+external labelOf (id : CopyId) : ShelfCode [lending/label]
+  "Prints the label of a copy"
+
+external scanLabel (code : ShelfCode) : CopyId or LabelError [lending/label]
+  "Reads a label"
+
+external precedes (first : CopyId) (second : CopyId) : Bool [lending/label]
+  "Orders two copies on a shelf"
 
 event CopyLent { copy : CopyId, reader : ReaderId, at : Int } from lend
 
@@ -292,6 +308,46 @@ rule holderAt (found : Map CopyId ReaderId) (id : CopyId) : ReaderId
   "Reads an identifier under a key"
   found[id]
 
+rule labelMatches (id : CopyId) (code : ShelfCode) : Bool
+  "Compares the label of a copy"
+  labelOf(id) = code
+
+rule inOrder (first : CopyId) (second : CopyId) : Bool
+  "Reports whether two copies are in shelf order"
+  precedes(first, second) and not precedes(second, first)
+
+rule labelledAs (code : ShelfCode) (id : CopyId) : Bool
+  "Matches a reading as a whole"
+  match scanLabel(code)
+    ok(found) => found = id
+    error(reason) => reason = Unreadable
+
+rule labelProblem (code : ShelfCode) : Int
+  "Matches each failure of a reading"
+  match scanLabel(code)
+    ok(_) => 0
+    Unreadable => 1
+    Foreign(other) => if other = code then 2 else 3
+
+rule isReadable (id : CopyId) : Bool
+  "Reports whether the label of a copy reads back"
+  match scanLabel(labelOf(id))
+    ok(found) => found = id
+    error(reason) => false
+
+transition flagScanned (code : ShelfCode)
+  match scanLabel(code)
+    ok found => flagged += found
+    error reason => disabled
+
+transition flagForeign (id : CopyId)
+  match scanLabel(labelOf(id))
+    ok found => disabled
+    Unreadable => disabled
+    Foreign other =>
+      require not other = labelOf(id)
+      flagged += id
+
 transition enrol (reader : ReaderId)
   readers += reader
   refusals += reader
@@ -419,6 +475,19 @@ action shelve
   pick id in keys(copies)
   run shelveCopy(id)
 
+action scan
+  "The desk scans a label"
+  pick code in labels
+  run flagScanned(code)
+
+action relabel
+  "A copy with a foreign label is set aside"
+  pick id in keys(copies)
+  run flagForeign(id)
+
+invariant flaggedAreReadable [lending/invariant]
+  for all id in flagged: isReadable(id)
+
 invariant loansAreBorrowed [lending/invariant]
   for all id in keys(loans): copies[id].state = Borrowed(loans[id])
 
@@ -442,6 +511,20 @@ claim "A due date follows the loan"
   premise dueDate(now) = dueDate(now) and (isStaff(reader) or not isStaff(reader))
   conclusion waited(now, now, loanPeriod)
   proof pending
+
+claim "A label that reads back names its copy"
+  premise isReadable(id)
+  conclusion labelledAs(labelOf(id), id)
+  proof pending
+
+claim "An unreadable label is a problem"
+  premise scanLabel(code) is error
+  conclusion not labelProblem(code) = 0
+  proof pending
+
+basis lending/label
+  "A label names a copy"
+  decision catalogue/values
 
 basis lending/shelf-code
   "A shelf code is short"

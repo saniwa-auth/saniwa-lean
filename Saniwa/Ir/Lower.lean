@@ -13,6 +13,7 @@ structure Index where
   requirements : Std.HashSet String := {}
   designDecisions : Std.HashSet String := {}
   bases : Std.HashSet String := {}
+  externals : Std.HashSet String := {}
   hasState : Bool := false
 
 private def Index.add (ix : Index) : Core.Decl → Index
@@ -20,6 +21,7 @@ private def Index.add (ix : Index) : Core.Decl → Index
   | .event name .. => { ix with events := ix.events.insert name }
   | .valueDecl v => { ix with values := ix.values.insert v.name v }
   | .state .. => { ix with hasState := true }
+  | .external d => { ix with externals := ix.externals.insert d.name }
   | .source (.requirement r) => { ix with requirements := ix.requirements.insert r.id }
   | .source (.designDecision d) => { ix with designDecisions := ix.designDecisions.insert d.id }
   | _ => ix
@@ -30,6 +32,7 @@ private structure St where
   missingBases : Array String := #[]
   used : List String := []
   locals : List (Nat × String) := []
+  externals : List String := []
 
 private abbrev M := ReaderT Index (StateM St)
 
@@ -38,8 +41,8 @@ private def reject (reason : String) : M Unit :=
     let line := s!"- {s.label}: {reason}"
     if s.problems.contains line then s else { s with problems := s.problems.push line }
 
-private def start (label : String) : M Unit :=
-  modify fun s => { s with label, used := [], locals := [] }
+private def start (label : String) (externals : List String := []) : M Unit :=
+  modify fun s => { s with label, used := [], locals := [], externals }
 
 private def fresh (used : List String) (name : String) : String :=
   if used.contains name then
@@ -282,8 +285,9 @@ where
   list (items : Array Core.Expr) : M (List Expr) := items.toList.mapM expr
   external (fn : String) (args : Array Core.Expr) : M Expr := do
     let args ← list args
-    reject <| if args.isEmpty then s!"reads the handwritten constant {fn}"
-      else s!"calls the handwritten external function {fn}"
+    let declared := (← read).externals.contains fn && (← get).externals.contains fn
+    if args.isEmpty then reject s!"reads the handwritten constant {fn}"
+    else unless declared do reject s!"calls the handwritten external function {fn}"
     return .external fn args
   binary (op : BinOp) (a b : Core.Expr) : M Expr := return .binary op (← expr a) (← expr b)
   quantify (op : Quantifier) (b : Core.Binder) (set body : Core.Expr) : M Expr := do
@@ -361,7 +365,7 @@ private def param (b : Core.Binder) : M Param := do
   return { name, ty := ← ty b.ty }
 
 private def function (d : Core.RuleDecl) : M Function := do
-  start d.name
+  start d.name d.usesExternals
   let names ← d.params.toList.mapM fun p => return (p, ← param p.binder)
   let params ← names.mapM fun (p, named) => do
     let requires ← p.guard.mapM fun (condition, text) =>
@@ -404,7 +408,7 @@ where
       if swapped then .«if» cond failed rest else .«if» cond rest failed
 
 private def transition (d : Core.TransitionDecl) : M Transition := do
-  start d.name
+  start d.name d.usesExternals
   needsWorld
   let params ← d.params.toList.mapM param
   let binds ← d.binds.toList.mapM binding
@@ -414,7 +418,7 @@ private def transition (d : Core.TransitionDecl) : M Transition := do
     usesHistory := d.usesHistory, uses := [] }
 
 private def action (d : Core.ActionDecl) : M Action := do
-  start d.name
+  start d.name d.usesExternals
   needsWorld
   let binds ← d.binds.toList.mapM binding
   let steps ← d.body.toList.mapM stmt
@@ -458,6 +462,13 @@ private def level : Core.Level → Level
   | .optional => .optional
   | .none => .none
 
+private def requiredBasis (basis : Option String) (what : String) : M String := do
+  let some id := basis
+    | reject s!"is {what} without a basis"
+      return ""
+  useBasis id
+  return id
+
 private def declaredRequirement (id : String) : M Unit := do
   unless (← read).requirements.contains id do
     reject s!"refers to the requirement ID {id}, which has no requirement declaration"
@@ -489,33 +500,33 @@ private def declaration (m : Model) : Core.Decl → M Model
   | .rule d => return { m with functions := m.functions ++ [← function d] }
   | .transition d => return { m with transitions := m.transitions ++ [← transition d] }
   | .action d => return { m with actions := m.actions ++ [← action d] }
-  | .invariant _ name mark formula _ => do
-    start name
+  | .invariant _ name mark formula _ externals => do
+    start name externals
     needsWorld
     useBasis mark
     let formula ← expr formula
     return { m with invariants := m.invariants ++
       [{ name, basis := mark, formula, «when» := none, failsUnder := [] }] }
-  | .claim _ title external overState vars premise conclusion => do
-    start s!"claim \"{title}\""
+  | .claim _ title proved overState vars premise conclusion externals => do
+    start s!"claim \"{title}\"" externals
     if overState then needsWorld
     let variables ← vars.toList.mapM param
     let premise ← proposition premise
     let conclusion ← proposition conclusion
-    let proof := if external then ClaimProof.external else .pending
+    let proof := if proved then ClaimProof.external else .pending
     return { m with claims := m.claims ++ [{ title, proof, variables, premise, conclusion }] }
   | .event name fields maker => do
     start name
     if (← read).types.contains name then reject "is both a type and an event"
     let fields ← fields.mapM fun (f, t) => return ({ name := f, ty := ← ty t } : Param)
     return { m with events := m.events ++ [{ name, fields, maker }] }
-  | .history events => return { m with history := m.history ++ events }
+  | .history events _ => return { m with history := m.history ++ events }
   | .group name variables => do
     start name
     needsWorld
     return { m with groups := m.groups ++ [{ name, «variables» := variables }] }
-  | .on _ event binder body unchanged => do
-    start s!"on {event}"
+  | .on _ event binder body unchanged externals => do
+    start s!"on {event}" externals
     needsWorld
     let binder ← bind binder
     let steps ← body.toList.mapM stmt
@@ -528,17 +539,13 @@ private def declaration (m : Model) : Core.Decl → M Model
     return { m with types := m.types ++ [{ name := d.name, shape, missing, basis := d.basis }] }
   | .valueDecl d => do
     start d.name
-    d.basis.forM useBasis
     let type ← ty d.ty
     let value ← expr d.value
     if d.choices then
+      d.basis.forM useBasis
       return { m with choices := m.choices ++
         [{ name := d.name, ty := type, value, basis := d.basis }] }
-    let basis ← match d.basis with
-      | some id => pure id
-      | none =>
-        reject "is a constant without a basis"
-        pure ""
+    let basis ← requiredBasis d.basis "a constant"
     return { m with constants := m.constants ++ [{ name := d.name, ty := type, value, basis }] }
   | .state _ vars => do
     let lowered ← vars.toList.mapM fun v => do
@@ -546,6 +553,13 @@ private def declaration (m : Model) : Core.Decl → M Model
       return ({ name := v.name, ty := ← ty v.ty, initial := ← expr v.initial } : StateVar)
     return { m with state := m.state ++ lowered }
   | .source s => source m s
+  | .external d => do
+    start d.name
+    let params ← d.params.toList.mapM param
+    let returns ← ty d.returns
+    let basis ← requiredBasis d.basis "an external function"
+    return { m with externals := m.externals ++
+      [{ name := d.name, summary := d.summary, params, returns, basis }] }
 
 private def basisOf (id : String) (declared : Json) : M Basis := do
   start s!"basis {id}"

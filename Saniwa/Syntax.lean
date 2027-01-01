@@ -20,6 +20,7 @@ structure Local where
   reserved : List String := []
   used : List String := []
   variables : List (String × String) := []
+  broken : Bool := false
   deriving Inhabited
 
 initialize localExt : EnvExtension Local ← registerEnvExtension (pure {})
@@ -153,7 +154,8 @@ def admit (d : Syntax) : CommandElabM Unit := do
     let name := declName d
     let ref := nameIdent d
     if ref.getId.components.length != 1 then throwErrorAt ref "a name cannot contain \".\""
-    let declared := (Env.typeDeclOf env name).isSome || (Env.valueOf env name).isSome
+    let declared := (Env.typeDeclOf env name).isSome || (Env.valueOf env name).isSome ||
+      (Env.externalOf env name).isSome
     let usesProvided := d.getKind == ``saniwaDuration && name == "Duration"
     if !declared && !usesProvided &&
         (env.contains (modelName name) || builtins.contains name) then
@@ -242,17 +244,26 @@ def separately (load : CommandElabM Local) : CommandElabM Unit := do
 syntax (name := saniwaCommand) saniwaDecl : command
 
 def markUnparsed (name : Option String) : CommandElabM Unit :=
-  modifyLocal fun l => { l with unparsed := true, failed := name.toList ++ l.failed }
+  modifyLocal fun l =>
+    { l with unparsed := true, broken := true, failed := name.toList ++ l.failed }
+
+def markBroken : CommandElabM Unit := do
+  if (← get).messages.hasErrors then modifyLocal fun l => { l with broken := true }
 
 @[command_elab saniwaCommand] def elabSaniwa : CommandElab := fun stx => do
   let d := stx[0]
-  if d.hasMissing then
-    markUnparsed <|
-      if isNamed d && (nameIdent d).isIdent then some (declName d)
-      else if d.getKind == ``saniwaState then some stateBlockLabel
-      else if d.getKind == ``saniwaOn && d[1].isIdent then some (Deps.Key.handler (nameOf d[1])).label
-      else none
-  else submit (← announce #[d]) d
+  try
+    if d.hasMissing then
+      markUnparsed <|
+        if isNamed d && (nameIdent d).isIdent then some (declName d)
+        else if d.getKind == ``saniwaState then some stateBlockLabel
+        else if d.getKind == ``saniwaOn && d[1].isIdent then some (Deps.Key.handler (nameOf d[1])).label
+        else none
+    else submit (← announce #[d]) d
+  catch e =>
+    modifyLocal fun l => { l with broken := true }
+    throw e
+  markBroken
 
 initialize addLinter {
   name := `saniwaFinish
@@ -318,6 +329,7 @@ elab "#saniwa_model " path:str : command => do
   let failed := (← getLocal).failed.reverse.eraseDups
   unless failed.isEmpty do
     throwError "{refusal}, because these declarations have errors: {", ".intercalate failed}"
+  if (← getLocal).broken then throwError "{refusal}, because a declaration has an error"
   for (event, ref, maker) in ← unsealed (← getLocal) do
     throwError "{refusal}, because {noMaker event ref maker}"
   let env ← getEnv

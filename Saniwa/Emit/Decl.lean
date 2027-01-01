@@ -72,7 +72,9 @@ def ruleDecl (d : Core.RuleDecl) : CommandElabM Bool := withRef d.ref do
   let term ← run { ctx with dependent } (ruleBody d) facts
   let full := Env.subjectName d.name
   let target := if made.isEmpty then full else .str full "raw"
-  let cmd ← `(command| def $(publicIdent target):ident $[($allIds : $allTypes)]* : $retTerm := $term)
+  let insts ← instBinders d.usesExternals
+  let cmd ← `(command| def $(publicIdent target):ident $insts:bracketedBinder*
+      $[($allIds : $allTypes)]* : $retTerm := $term)
   unless ← defineChecked target cmd do return false
   if made.isEmpty then return true
   let produces (e : String) := d.ok == .named e || d.ok == .option (.named e)
@@ -85,7 +87,7 @@ def ruleDecl (d : Core.RuleDecl) : CommandElabM Bool := withRef d.ref do
     | none, none, _ => .direct
   let optionalOk := okEvent.isSome && d.ok matches .option _
   let raw : RawRule :=
-    ⟨d.name, allIds, allTypes, allPublicTypes, allArgs, shape, okEvent, errTerm, optionalOk⟩
+    ⟨d.name, allIds, allTypes, allPublicTypes, allArgs, shape, okEvent, errTerm, optionalOk, insts⟩
   for e in made do
     unless ← sealEventWith (tyTerm none) raw e.name e.fields (d.records == some e.name) do
       return false
@@ -110,14 +112,15 @@ def transitionDecl (d : Core.TransitionDecl) : CommandElabM Bool := withRef d.re
     ids := ids.push hookId
     tys := tys.push (← hookTyTerm ty)
   let post : Term := ⟨preId.raw⟩
+  let insts ← instBinders d.usesExternals
   let cmd ← if d.usesHistory then
-      `(command| def $(declIdent d.ref d.name):ident $[($ids : $tys)]* ($preId : $worldTy)
-          ($logId : $historyTy) : Option ($worldTy × $historyTy) :=
+      `(command| def $(declIdent d.ref d.name):ident $insts:bracketedBinder* $[($ids : $tys)]*
+          ($preId : $worldTy) ($logId : $historyTy) : Option ($worldTy × $historyTy) :=
           let $postId : $worldTy := $post
           $term)
     else
-      `(command| def $(declIdent d.ref d.name):ident $[($ids : $tys)]* ($preId : $worldTy) :
-          Option $worldTy :=
+      `(command| def $(declIdent d.ref d.name):ident $insts:bracketedBinder* $[($ids : $tys)]*
+          ($preId : $worldTy) : Option $worldTy :=
           let $postId : $worldTy := $post
           $term)
   defineChecked (Env.subjectName d.name) cmd
@@ -131,29 +134,34 @@ def actionDecl (d : Core.ActionDecl) : CommandElabM Bool := withRef d.ref do
   let ids : Array Ident ← picked.mapM fun b => varId b.name
   let tys ← picked.mapM fun b => tyTerm none b.ty
   let post : Term := ⟨preId.raw⟩
+  let insts ← instBinders d.usesExternals
   let cmd ← if d.usesHistory then
-      `(command| def $(declIdent d.ref d.name):ident $[($ids : $tys)]* ($preId : $worldTy)
-          ($logId : $historyTy) : Option ($worldTy × $historyTy) :=
+      `(command| def $(declIdent d.ref d.name):ident $insts:bracketedBinder* $[($ids : $tys)]*
+          ($preId : $worldTy) ($logId : $historyTy) : Option ($worldTy × $historyTy) :=
           let $postId : $worldTy := $post
           $term)
     else
-      `(command| def $(declIdent d.ref d.name):ident $[($ids : $tys)]* ($preId : $worldTy) :
-          Option $worldTy :=
+      `(command| def $(declIdent d.ref d.name):ident $insts:bracketedBinder* $[($ids : $tys)]*
+          ($preId : $worldTy) : Option $worldTy :=
           let $postId : $worldTy := $post
           $term)
   defineChecked (Env.subjectName d.name) cmd
 
 def invariantDecl (ref : Syntax) (name : String) (formula : Core.Expr)
-    (usesHistory : Bool) : CommandElabM Bool := withRef ref do
+    (usesHistory : Bool) (externals : List String) : CommandElabM Bool := withRef ref do
   let term ← run { declRef := ref } (expr formula)
+  let insts ← instBinders externals
   let cmd ← if usesHistory then
-      `(command| def $(declIdent ref name):ident ($preId : $worldTy) ($logId : $historyTy) : Bool :=
-          $term)
-    else `(command| def $(declIdent ref name):ident ($preId : $worldTy) : Bool := $term)
+      `(command| def $(declIdent ref name):ident $insts:bracketedBinder* ($preId : $worldTy)
+          ($logId : $historyTy) : Bool := $term)
+    else
+      `(command| def $(declIdent ref name):ident $insts:bracketedBinder* ($preId : $worldTy) :
+          Bool := $term)
   defineChecked (Env.subjectName name) cmd
 
 def claimDecl (ref : Syntax) (title : String) (overState : Bool) (vars : Array Core.Binder)
-    (premise conclusion : Core.Prop') : CommandElabM Bool := withRef ref do
+    (premise conclusion : Core.Prop') (externals : List String) : CommandElabM Bool :=
+    withRef ref do
   let statement ← run { declRef := ref } do
     let p ← prop premise
     let q ← prop conclusion
@@ -163,6 +171,8 @@ def claimDecl (ref : Syntax) (title : String) (overState : Bool) (vars : Array C
       let id ← (varId b.name : CommandElabM Ident)
       body ← `(∀ ($id : $ty), $body)
     if overState then body ← `(∀ ($preId : $worldTy), $body)
+    for name in externals.reverse do
+      body ← `(∀ [$(mkCIdent (Env.externalClass name)):ident], $body)
     pure body
   let full : Name := .str `Claim title
   let name := mkIdentFrom ref[1] (`_root_ ++ full) (canonical := true)
@@ -177,21 +187,24 @@ def eventDecl (name : String) (fields : List (String × Ty)) : CommandElabM Bool
     deriving DecidableEq, Inhabited)
   defineEventData name cmd
 
-def historyDecl (events : List String) : CommandElabM Bool := do
+def historyDecl (events : List String) (externals : List String) : CommandElabM Bool := do
   let ids : Array Ident := events.toArray.map localId
   let types ← events.toArray.mapM fun n =>
     `($(mkCIdent ``Saniwa.Model.Set) $(mkCIdent (Env.subjectName n)))
   let full := Env.subjectName "History"
-  elabCommand (← `(command| structure $(publicIdent full):ident where $[($ids : $types)]*))
+  let insts ← instBinders externals
+  elabCommand (← `(command| structure $(publicIdent full):ident $insts:bracketedBinder* : Type where
+    $[($ids : $types)]*))
   return (← getEnv).contains full
 
 def onDecl (ref : Syntax) (event : String) (binder : Core.Binder)
-    (body : Array Core.Stmt) : CommandElabM Bool := withRef ref do
+    (body : Array Core.Stmt) (externals : List String) : CommandElabM Bool := withRef ref do
   let term ← run { declRef := ref, total := true } (stmts body.toList)
   let handler := (Env.subjectName event).str "apply"
   let param ← varId binder.name
   let post : Term := ⟨preId.raw⟩
-  let cmd ← `(command| def $(publicIdent handler):ident
+  let insts ← instBinders externals
+  let cmd ← `(command| def $(publicIdent handler):ident $insts:bracketedBinder*
       ($param : $(mkCIdent (Env.subjectName event))) ($preId : $worldTy) : $worldTy :=
       let $postId : $worldTy := $post
       $term)

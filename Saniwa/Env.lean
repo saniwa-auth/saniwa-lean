@@ -16,6 +16,7 @@ namespace Saniwa.Env
 def modelName (n : String) : Name := .str `Saniwa.Model n
 def subjectName (n : String) : Name := .str `Subject n
 def dataName (n : String) : Name := .str (subjectName n) "Data"
+def externalClass (n : String) : Name := .str (modelName n) "External"
 
 def builtins : List String := ["Some", "keys", "put", "happened", "Duration", "seconds"]
 
@@ -159,6 +160,17 @@ def designDecisionOf (env : Environment) (id : String) : Option Core.DesignDecis
 def requirementMandatory (env : Environment) (id : String) : Option Bool :=
   (requirementOf env id).map <|
     Core.mandatoryThrough (requirementOf env) (registry env).requirements.size
+
+def externalOf (env : Environment) (n : String) : Option Core.ExternalDecl :=
+  (registry env).externals[n]?
+
+def historyExternals (env : Environment) : List String := (registry env).historyExternals
+
+def handlerExternals (env : Environment) (event : String) : List String :=
+  (registry env).handlerExternals.getD event []
+
+def eventExternals (env : Environment) (event : String) : List String :=
+  (((eventOf env event).bind fun e => ruleOf env e.maker).map (·.usesExternals)).getD []
 
 def recordFields (env : Environment) (n : String) : Option (List (String × Ty)) :=
   ((eventOf env n).map (·.fields)) <|> fieldsOf env n

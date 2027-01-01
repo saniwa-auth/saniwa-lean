@@ -5,6 +5,8 @@ import Tests.Bases
 import Tests.BuiltinNames
 import Tests.Claims
 import Tests.Errors
+import Tests.ExternalErrors
+import Tests.ExternalHandwritten
 import Tests.Forge
 import Tests.Ids.Duplicate
 import Tests.Ids.Empty

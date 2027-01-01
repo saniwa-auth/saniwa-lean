@@ -361,6 +361,7 @@ structure RuleDecl where
   mark : Option String
   constraints : List String
   body : Body
+  usesExternals : List String := []
   deriving Inhabited
 
 def RuleDecl.guarded (d : RuleDecl) : Bool := d.params.any (·.guard.isSome)
@@ -386,6 +387,7 @@ structure TransitionDecl where
   hookTy : Option Ty
   hookWrites : List String
   usesHistory : Bool
+  usesExternals : List String := []
   deriving Inhabited
 
 def TransitionDecl.paramTys (d : TransitionDecl) : List Ty := d.params.toList.map (·.ty)
@@ -399,6 +401,7 @@ structure ActionDecl where
   binds : Array Bind
   body : Array Stmt
   usesHistory : Bool
+  usesExternals : List String := []
   deriving Inhabited
 
 inductive TypeShape where
@@ -433,29 +436,49 @@ structure StateVar where
   initial : Expr
   deriving Inhabited
 
+structure ExternalDecl where
+  ref : Syntax
+  name : String
+  params : Array Binder
+  ok : Ty
+  failure : Option Ty
+  summary : String
+  basis : Option String
+  deriving Inhabited
+
+def ExternalDecl.paramTys (d : ExternalDecl) : List Ty := d.params.toList.map (·.ty)
+
+def ExternalDecl.returns (d : ExternalDecl) : Ty :=
+  match d.failure with
+  | Option.some e => .result d.ok e
+  | Option.none => d.ok
+
 inductive Decl where
   | rule (d : RuleDecl)
   | transition (d : TransitionDecl)
   | action (d : ActionDecl)
   | invariant (ref : Syntax) (name mark : String) (formula : Expr) (usesHistory : Bool)
+      (usesExternals : List String := [])
   | claim (ref : Syntax) (title : String) (external overState : Bool)
-      (vars : Array Binder) (premise conclusion : Prop')
+      (vars : Array Binder) (premise conclusion : Prop') (usesExternals : List String := [])
   | event (name : String) (fields : List (String × Ty)) (maker : String)
-  | history (events : List String)
+  | history (events : List String) (usesExternals : List String := [])
   | group (name : String) (vars : List String)
   | on (ref : Syntax) (event : String) (binder : Binder) (body : Array Stmt)
-      (unchanged : List String)
+      (unchanged : List String) (usesExternals : List String := [])
   | typeDecl (d : TypeDecl)
   | valueDecl (d : ValueDecl)
   | state (ref : Syntax) (vars : Array StateVar)
   | source (declared : Source)
+  | external (d : ExternalDecl)
   deriving Inhabited
 
 def Decl.stmts : Decl → Array Stmt
   | .transition d => Stmt.nested d.body
   | .action d => Stmt.nested d.body
-  | .on _ _ _ body _ => Stmt.nested body
+  | .on _ _ _ body _ _ => Stmt.nested body
   | .rule .. | .invariant .. | .claim .. | .event .. | .history .. | .group .. | .source .. => #[]
+  | .external .. => #[]
   | .typeDecl .. | .valueDecl .. | .state .. => #[]
 
 def Decl.roots (d : Decl) : Array Expr :=
@@ -464,9 +487,10 @@ def Decl.roots (d : Decl) : Array Expr :=
       (r.params.flatMap fun p => (p.guard.map (·.1.exprs)).getD #[]) ++ r.body.exprs
     | .transition t => t.binds.flatMap Bind.exprs
     | .action a => a.binds.flatMap Bind.exprs
-    | .invariant _ _ _ formula _ => #[formula]
-    | .claim _ _ _ _ _ premise conclusion => premise.exprs ++ conclusion.exprs
+    | .invariant _ _ _ formula _ _ => #[formula]
+    | .claim _ _ _ _ _ premise conclusion _ => premise.exprs ++ conclusion.exprs
     | .event .. | .history .. | .group .. | .on .. | .source .. => #[]
+    | .external .. => #[]
     | .typeDecl .. => #[]
     | .valueDecl v => #[v.value]
     | .state _ vars => vars.map (·.initial)

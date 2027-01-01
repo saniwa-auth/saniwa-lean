@@ -77,8 +77,8 @@ private def declNames : Core.Decl → List String
   | .action d => [if d.attacker then "attacker action" else "action"] ++
       d.binds.toList.map bindName ++ (d.response.map fun _ => "response").toList
   | .invariant .. => ["invariant"]
-  | .claim _ _ external _ _ premise conclusion =>
-    ["claim", if external then "external claim" else "pending claim"] ++
+  | .claim _ _ proved _ _ premise conclusion _ =>
+    ["claim", if proved then "external claim" else "pending claim"] ++
       propNames premise ++ propNames conclusion
   | .event .. => ["event"]
   | .history .. => ["history"]
@@ -89,6 +89,7 @@ private def declNames : Core.Decl → List String
       | .union .. => "union" | .record .. => "record" | .duration => "duration"]
   | .valueDecl d => ["valueDecl", if d.choices then "choices" else "const"]
   | .state .. => ["state"]
+  | .external _ => ["external"]
   | .source s => ["source", match s with
       | .actor _ => "actor" | .document _ => "document" | .requirement _ => "requirement"
       | .designDecision _ => "designDecision"]
@@ -106,7 +107,7 @@ run_cmd do
     (decls.flatMap fun d => d.stmts.toList.flatMap stmtNames) ++
     decls.flatMap declNames
   let required :=
-    (constructorsOf env ``Core.Expr).filter (!["extern", "raw"].contains ·) ++
+    (constructorsOf env ``Core.Expr).filter (· != "raw") ++
     constructorsOf env ``Core.Stmt ++ constructorsOf env ``Core.Bind ++
     constructorsOf env ``Core.Decl ++ constructorsOf env ``Core.Prop' ++
     ["assign", "put", "insert", "insert when", "cases of an option", "cases of a declared type",

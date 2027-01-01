@@ -39,6 +39,12 @@
    "cases":
    [{"name": "Available"},
     {"payload": {"name": "ReaderId", "kind": "named"}, "name": "Borrowed"}]},
+  {"name": "LabelError",
+   "missing": {"type": "LabelError", "name": "Unreadable", "kind": "variant"},
+   "kind": "union",
+   "cases":
+   [{"name": "Unreadable"},
+    {"payload": {"name": "ShelfCode", "kind": "named"}, "name": "Foreign"}]},
   {"name": "Place",
    "missing":
    {"type": "Place",
@@ -129,6 +135,81 @@
    "basis": "lending/duration"}],
  "transitions":
  [{"usesHistory": false,
+   "uses": [],
+   "steps":
+   [{"scrutineeTy":
+     {"ok": {"name": "CopyId", "kind": "named"},
+      "kind": "result",
+      "err": {"name": "LabelError", "kind": "named"}},
+     "scrutinee":
+     {"name": "scanLabel",
+      "kind": "external",
+      "args": [{"name": "code", "kind": "local"}]},
+     "kind": "match",
+     "branches":
+     [{"variant": "ok",
+       "steps":
+       [{"variable": "flagged",
+         "value":
+         {"right":
+          {"kind": "setLit",
+           "items": [{"name": "found", "kind": "local"}],
+           "elem": {"name": "CopyId", "kind": "named"}},
+          "left": {"name": "flagged", "kind": "state"},
+          "kind": "union"},
+         "kind": "assign"}],
+       "binder": "found"},
+      {"variant": "error",
+       "steps": [{"kind": "disabled"}],
+       "binder": "reason"}]}],
+   "params": [{"ty": {"name": "ShelfCode", "kind": "named"}, "name": "code"}],
+   "name": "flagScanned",
+   "binds": []},
+  {"usesHistory": false,
+   "uses": [],
+   "steps":
+   [{"scrutineeTy":
+     {"ok": {"name": "CopyId", "kind": "named"},
+      "kind": "result",
+      "err": {"name": "LabelError", "kind": "named"}},
+     "scrutinee":
+     {"name": "scanLabel",
+      "kind": "external",
+      "args":
+      [{"name": "labelOf",
+        "kind": "external",
+        "args": [{"name": "id", "kind": "local"}]}]},
+     "kind": "match",
+     "branches":
+     [{"variant": "ok", "steps": [{"kind": "disabled"}], "binder": "found"},
+      {"variant": "Unreadable", "steps": [{"kind": "disabled"}]},
+      {"variant": "Foreign",
+       "steps":
+       [{"kind": "require",
+         "cond":
+         {"operand":
+          {"right":
+           {"name": "labelOf",
+            "kind": "external",
+            "args": [{"name": "id", "kind": "local"}]},
+           "op": "eq",
+           "left": {"name": "other", "kind": "local"},
+           "kind": "binary"},
+          "kind": "not"}},
+        {"variable": "flagged",
+         "value":
+         {"right":
+          {"kind": "setLit",
+           "items": [{"name": "id", "kind": "local"}],
+           "elem": {"name": "CopyId", "kind": "named"}},
+          "left": {"name": "flagged", "kind": "state"},
+          "kind": "union"},
+         "kind": "assign"}],
+       "binder": "other"}]}],
+   "params": [{"ty": {"name": "CopyId", "kind": "named"}, "name": "id"}],
+   "name": "flagForeign",
+   "binds": []},
+  {"usesHistory": false,
    "uses": [],
    "steps":
    [{"variable": "readers",
@@ -627,7 +708,19 @@
    "condition": "A reader asks for the hours"}],
  "parameters": [],
  "invariants":
- [{"name": "loansAreBorrowed",
+ [{"name": "flaggedAreReadable",
+   "formula":
+   {"set": {"name": "flagged", "kind": "state"},
+    "param": "id",
+    "op": "forall",
+    "kind": "quantify",
+    "body":
+    {"kind": "call",
+     "fn": "isReadable",
+     "args": [{"name": "id", "kind": "local"}]}},
+   "failsUnder": [],
+   "basis": "lending/invariant"},
+  {"name": "loansAreBorrowed",
    "formula":
    {"set": {"map": {"name": "loans", "kind": "state"}, "kind": "mapKeys"},
     "param": "id",
@@ -1584,9 +1677,157 @@
    "body":
    {"map": {"name": "found", "kind": "local"},
     "kind": "mapGet",
-    "key": {"name": "id", "kind": "local"}}}],
+    "key": {"name": "id", "kind": "local"}}},
+  {"uses": [],
+   "summary": "Compares the label of a copy",
+   "returns": {"kind": "bool"},
+   "params":
+   [{"ty": {"name": "CopyId", "kind": "named"}, "name": "id"},
+    {"ty": {"name": "ShelfCode", "kind": "named"}, "name": "code"}],
+   "name": "labelMatches",
+   "body":
+   {"right": {"name": "code", "kind": "local"},
+    "op": "eq",
+    "left":
+    {"name": "labelOf",
+     "kind": "external",
+     "args": [{"name": "id", "kind": "local"}]},
+    "kind": "binary"}},
+  {"uses": [],
+   "summary": "Reports whether two copies are in shelf order",
+   "returns": {"kind": "bool"},
+   "params":
+   [{"ty": {"name": "CopyId", "kind": "named"}, "name": "first"},
+    {"ty": {"name": "CopyId", "kind": "named"}, "name": "second"}],
+   "name": "inOrder",
+   "body":
+   {"right":
+    {"operand":
+     {"name": "precedes",
+      "kind": "external",
+      "args":
+      [{"name": "second", "kind": "local"},
+       {"name": "first", "kind": "local"}]},
+     "kind": "not"},
+    "op": "and",
+    "left":
+    {"name": "precedes",
+     "kind": "external",
+     "args":
+     [{"name": "first", "kind": "local"}, {"name": "second", "kind": "local"}]},
+    "kind": "binary"}},
+  {"uses": [],
+   "summary": "Matches a reading as a whole",
+   "returns": {"kind": "bool"},
+   "params":
+   [{"ty": {"name": "ShelfCode", "kind": "named"}, "name": "code"},
+    {"ty": {"name": "CopyId", "kind": "named"}, "name": "id"}],
+   "name": "labelledAs",
+   "body":
+   {"scrutineeTy":
+    {"ok": {"name": "CopyId", "kind": "named"},
+     "kind": "result",
+     "err": {"name": "LabelError", "kind": "named"}},
+    "scrutinee":
+    {"name": "scanLabel",
+     "kind": "external",
+     "args": [{"name": "code", "kind": "local"}]},
+    "kind": "match",
+    "branches":
+    [{"variant": "ok",
+      "body":
+      {"right": {"name": "id", "kind": "local"},
+       "op": "eq",
+       "left": {"name": "found", "kind": "local"},
+       "kind": "binary"},
+      "binder": "found"},
+     {"variant": "error",
+      "body":
+      {"right": {"type": "LabelError", "name": "Unreadable", "kind": "variant"},
+       "op": "eq",
+       "left": {"name": "reason", "kind": "local"},
+       "kind": "binary"},
+      "binder": "reason"}]}},
+  {"uses": [],
+   "summary": "Matches each failure of a reading",
+   "returns": {"kind": "int"},
+   "params": [{"ty": {"name": "ShelfCode", "kind": "named"}, "name": "code"}],
+   "name": "labelProblem",
+   "body":
+   {"scrutineeTy":
+    {"ok": {"name": "CopyId", "kind": "named"},
+     "kind": "result",
+     "err": {"name": "LabelError", "kind": "named"}},
+    "scrutinee":
+    {"name": "scanLabel",
+     "kind": "external",
+     "args": [{"name": "code", "kind": "local"}]},
+    "kind": "match",
+    "branches":
+    [{"variant": "ok", "body": {"value": 0, "kind": "int"}},
+     {"variant": "Unreadable", "body": {"value": 1, "kind": "int"}},
+     {"variant": "Foreign",
+      "body":
+      {"whenTrue": {"value": 2, "kind": "int"},
+       "whenFalse": {"value": 3, "kind": "int"},
+       "kind": "if",
+       "cond":
+       {"right": {"name": "code", "kind": "local"},
+        "op": "eq",
+        "left": {"name": "other", "kind": "local"},
+        "kind": "binary"}},
+      "binder": "other"}]}},
+  {"uses": [],
+   "summary": "Reports whether the label of a copy reads back",
+   "returns": {"kind": "bool"},
+   "params": [{"ty": {"name": "CopyId", "kind": "named"}, "name": "id"}],
+   "name": "isReadable",
+   "body":
+   {"scrutineeTy":
+    {"ok": {"name": "CopyId", "kind": "named"},
+     "kind": "result",
+     "err": {"name": "LabelError", "kind": "named"}},
+    "scrutinee":
+    {"name": "scanLabel",
+     "kind": "external",
+     "args":
+     [{"name": "labelOf",
+       "kind": "external",
+       "args": [{"name": "id", "kind": "local"}]}]},
+    "kind": "match",
+    "branches":
+    [{"variant": "ok",
+      "body":
+      {"right": {"name": "id", "kind": "local"},
+       "op": "eq",
+       "left": {"name": "found", "kind": "local"},
+       "kind": "binary"},
+      "binder": "found"},
+     {"variant": "error",
+      "body": {"value": false, "kind": "bool"},
+      "binder": "reason"}]}}],
  "format": "saniwa.ir",
- "externals": [],
+ "externals":
+ [{"summary": "Prints the label of a copy",
+   "returns": {"name": "ShelfCode", "kind": "named"},
+   "params": [{"ty": {"name": "CopyId", "kind": "named"}, "name": "id"}],
+   "name": "labelOf",
+   "basis": "lending/label"},
+  {"summary": "Reads a label",
+   "returns":
+   {"ok": {"name": "CopyId", "kind": "named"},
+    "kind": "result",
+    "err": {"name": "LabelError", "kind": "named"}},
+   "params": [{"ty": {"name": "ShelfCode", "kind": "named"}, "name": "code"}],
+   "name": "scanLabel",
+   "basis": "lending/label"},
+  {"summary": "Orders two copies on a shelf",
+   "returns": {"kind": "bool"},
+   "params":
+   [{"ty": {"name": "CopyId", "kind": "named"}, "name": "first"},
+    {"ty": {"name": "CopyId", "kind": "named"}, "name": "second"}],
+   "name": "precedes",
+   "basis": "lending/label"}],
  "events":
  [{"name": "CopyLent",
    "maker": "lend",
@@ -1777,7 +2018,46 @@
      [{"name": "now", "kind": "local"},
       {"name": "now", "kind": "local"},
       {"name": "loanPeriod", "kind": "const"}]},
-    "kind": "holds"}}],
+    "kind": "holds"}},
+  {"variables": [{"ty": {"name": "CopyId", "kind": "named"}, "name": "id"}],
+   "title": "A label that reads back names its copy",
+   "proof": "pending",
+   "premise":
+   {"value":
+    {"kind": "call",
+     "fn": "isReadable",
+     "args": [{"name": "id", "kind": "local"}]},
+    "kind": "holds"},
+   "conclusion":
+   {"value":
+    {"kind": "call",
+     "fn": "labelledAs",
+     "args":
+     [{"name": "labelOf",
+       "kind": "external",
+       "args": [{"name": "id", "kind": "local"}]},
+      {"name": "id", "kind": "local"}]},
+    "kind": "holds"}},
+  {"variables":
+   [{"ty": {"name": "ShelfCode", "kind": "named"}, "name": "code"}],
+   "title": "An unreadable label is a problem",
+   "proof": "pending",
+   "premise":
+   {"value":
+    {"name": "scanLabel",
+     "kind": "external",
+     "args": [{"name": "code", "kind": "local"}]},
+    "kind": "isError"},
+   "conclusion":
+   {"operand":
+    {"right": {"value": 0, "kind": "int"},
+     "op": "eq",
+     "left":
+     {"kind": "call",
+      "fn": "labelProblem",
+      "args": [{"name": "code", "kind": "local"}]},
+     "kind": "compare"},
+    "kind": "not"}}],
  "choices":
  [{"value":
    {"kind": "setLit",
@@ -1796,6 +2076,14 @@
    "ty": {"kind": "set", "elem": {"name": "Condition", "kind": "named"}},
    "name": "conditions",
    "basis": "lending/default"},
+  {"value":
+   {"kind": "setLit",
+    "items":
+    [{"value": "A-1", "type": "ShelfCode", "kind": "text"},
+     {"value": "C-3", "type": "ShelfCode", "kind": "text"}],
+    "elem": {"name": "ShelfCode", "kind": "named"}},
+   "ty": {"kind": "set", "elem": {"name": "ShelfCode", "kind": "named"}},
+   "name": "labels"},
   {"value":
    {"kind": "setLit",
     "items":
@@ -1842,6 +2130,9 @@
   {"title": "A copy has one holder",
    "items": [{"kind": "decision", "id": "catalogue/one-holder"}],
    "id": "lending/invariant"},
+  {"title": "A label names a copy",
+   "items": [{"kind": "decision", "id": "catalogue/values"}],
+   "id": "lending/label"},
   {"title": "A reader has a limit on loans",
    "items":
    [{"treatment": {"kind": "asRequired"},
@@ -2179,6 +2470,34 @@
      "kind": "run",
      "args": [{"name": "id", "kind": "local"}]}],
    "name": "shelve",
+   "binds":
+   [{"name": "id",
+     "kind": "pick",
+     "generated": false,
+     "from": {"map": {"name": "copies", "kind": "state"}, "kind": "mapKeys"}}],
+   "attacker": false},
+  {"usesHistory": false,
+   "uses": [],
+   "summary": "The desk scans a label",
+   "steps":
+   [{"transition": "flagScanned",
+     "kind": "run",
+     "args": [{"name": "code", "kind": "local"}]}],
+   "name": "scan",
+   "binds":
+   [{"name": "code",
+     "kind": "pick",
+     "generated": false,
+     "from": {"name": "labels", "kind": "choices"}}],
+   "attacker": false},
+  {"usesHistory": false,
+   "uses": [],
+   "summary": "A copy with a foreign label is set aside",
+   "steps":
+   [{"transition": "flagForeign",
+     "kind": "run",
+     "args": [{"name": "id", "kind": "local"}]}],
+   "name": "relabel",
    "binds":
    [{"name": "id",
      "kind": "pick",

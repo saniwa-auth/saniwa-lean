@@ -34,7 +34,7 @@ private def errorAt (ictx : InputContext) (pos : String.Pos.Raw) (msg : String) 
 private def headWords : List String :=
   ["rule", "basis", "claim", "transition", "action", "attacker", "invariant", "event", "history",
     "group", "on", "identifier", "text", "enum", "union", "record", "duration", "const",
-    "choices", "state"] ++ sourceWords
+    "choices", "state", "external"] ++ sourceWords
 
 private def wordsOf (s : String) : List String :=
   (s.splitToList Char.isWhitespace).filter (!·.isEmpty)
@@ -136,5 +136,6 @@ elab "load_model " path:str : command => do
       errorAt ictx 0 "a subject file must start with \"import Saniwa.Syntax\", and every other import must name a module that is already loaded"
     declarations ictx state.pos
     finish
+  markBroken
 
 end Saniwa

@@ -1,4 +1,4 @@
-import Saniwa.Env
+import Saniwa.External.Binders
 open Lean Elab Command
 
 namespace Saniwa
@@ -33,6 +33,7 @@ structure RawRule where
   okEvent : Option String
   errTy : Option Term
   optionalOk : Bool
+  insts : TSyntaxArray ``Lean.Parser.Term.bracketedBinder := #[]
 
 private def tuple (parts : Array Term) : CommandElabM Term := do
   if let #[only] := parts then return only
@@ -71,19 +72,21 @@ def sealEventWith (tyTerm : Ty → CommandElabM Term) (raw : RawRule) (event : S
   let made ← existsOver raw.ids raw.types shape
   let full := Env.subjectName event
   let dataTy := mkCIdent (Env.dataName event)
-  let cmd ← `(command| structure $(publicIdent full):ident where
+  let insts := raw.insts
+  let cmd ← `(command| structure $(publicIdent full):ident $insts:bracketedBinder* : Type where
       private mk ::
       $dataField:ident : $dataTy
       $madeField:ident : $made)
   unless ← elabGenerated full cmd do return false
   let ty := mkCIdent full
-  elabCommand (← `(command| instance : DecidableEq $ty := fun a b =>
+  elabCommand (← `(command| instance $insts:bracketedBinder* : DecidableEq $ty := fun a b =>
       decidable_of_iff (a.data = b.data)
         ⟨fun h => by cases a; cases b; cases h; rfl, fun h => by rw [h]⟩))
   for (field, fieldTy) in fields do
     let accessor := publicIdent (.str full field)
     let read := mkCIdent (.str (Env.dataName event) field)
-    elabCommand (← `(command| def $accessor:ident (event : $ty) : $(← tyTerm fieldTy) :=
+    elabCommand (← `(command| def $accessor:ident $insts:bracketedBinder* (event : $ty) :
+        $(← tyTerm fieldTy) :=
         $read event.data))
   return true
 
@@ -126,8 +129,9 @@ def wrapRule (raw : RawRule) (retTerm : Term) : CommandElabM Bool := do
   let full := Env.subjectName raw.name
   let ids := raw.ids
   let types := raw.publicTypes
-  let cmd ← `(command| def $(publicIdent full):ident $[($ids : $types)]* : $retTerm :=
-      $body)
+  let insts := raw.insts
+  let cmd ← `(command| def $(publicIdent full):ident $insts:bracketedBinder* $[($ids : $types)]* :
+      $retTerm := $body)
   elabGenerated full cmd
 
 def givesLemma (raw : RawRule) : CommandElabM Unit := do
@@ -154,8 +158,9 @@ def givesLemma (raw : RawRule) : CommandElabM Unit := do
   let types := raw.publicTypes
   let args := raw.args
   let lemmaName := publicIdent (.str full "gives")
+  let insts := raw.insts
   elabCommand (← `(command| @[grind →] theorem $lemmaName:ident
-      $[($ids : $types)]* ($value:ident : _) :
+      $insts:bracketedBinder* $[($ids : $types)]* ($value:ident : _) :
       $fn $ids* = $returned → $rawFn $args* = $data := by
         unfold $fn:ident
         split <;> intro h <;> cases h <;> assumption))

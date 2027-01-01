@@ -22,7 +22,7 @@ load_model "Lending.lean"
 #saniwa_model "lending.json"
 ```
 
-The `externals`, `parameters`, `settings`, and `counterexamples` arrays are empty, because a model cannot declare these yet. The bases are sorted by ID. The other arrays keep the order in which saniwa processes the declarations. A local name that a declaration uses twice gets a suffix such as `_2`.
+The `parameters`, `settings`, and `counterexamples` arrays are empty, because a model cannot declare these yet. The bases are sorted by ID. The other arrays keep the order in which saniwa processes the declarations. A local name that a declaration uses twice gets a suffix such as `_2`.
 
 Before it writes the file, the command reads the text back and runs the reference check. An error from these two steps is a defect of saniwa and not of your model, and the message says so.
 

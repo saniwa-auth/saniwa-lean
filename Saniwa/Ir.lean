@@ -342,6 +342,7 @@ def omitted (decls : List Core.Decl) : List String :=
     | .typeDecl t => some t.name
     | .valueDecl v => some v.name
     | .state .. => some "state"
+    | .external d => some d.name
     | _ => none
 
 private def expressibleRule (events guarded : List String) (d : Core.RuleDecl) : Bool :=
@@ -378,7 +379,7 @@ def lower (stateVars : List String) (decls : Array Core.Decl) : Except (List Str
   let rejected := decls.toList.filterMap fun
     | .rule d => if expressibleRule events guarded d then none else some d.name
     | .action d => if expressibleAction find d then none else some d.name
-    | .invariant _ name _ formula usesHistory =>
+    | .invariant _ name _ formula usesHistory _ =>
       if usesHistory ||
           formula.subexprs.any (fun e => e matches .happened .. | .mapLit .. | .text .. | .const ..)
       then some name else none
@@ -393,7 +394,7 @@ def lower (stateVars : List String) (decls : Array Core.Decl) : Except (List Str
           | .action d => some (action find stateVars d)
           | _ => none),
         ("invariants", Json.arr <| decls.filterMap fun
-          | d@(.invariant _ name mark formula _) => some (invariant stateVars name mark formula d)
+          | d@(.invariant _ name mark formula _ _) => some (invariant stateVars name mark formula d)
           | _ => none)]
   else .error rejected
 

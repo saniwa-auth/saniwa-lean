@@ -29,7 +29,7 @@ private def hasInstances (name : String) : M Bool :=
       return (← synthInstance? (← mkAppM cls #[ty])).isSome
     return (← found ``Inhabited) && (← found ``DecidableEq)
 
-private def storedTy (stx : Syntax) : M Ty := do
+def storedTy (stx : Syntax) : M Ty := do
   let ty ← tyOf stx
   let env ← getEnv
   for n in Core.namedIn ty do
@@ -156,7 +156,8 @@ def trState (d : Syntax) : M Core.Decl := do
       throwErrorAt ref "initial cannot be used as a state variable name, because World.initial is the initial state"
     if providedValues.contains name || builtins.contains name then
       throwErrorAt ref s!"{name} cannot be used, because it is the name of a provided definition"
-    if (valueOf env name).isSome then throwErrorAt ref s!"duplicate name: {name}"
+    if (valueOf env name).isSome || (externalOf env name).isSome then
+      throwErrorAt ref s!"duplicate name: {name}"
     let ty ← storedTy line[2]
     let some value := line[3].getArgs[1]?
       | throwErrorAt ref s!"state variable {name} needs an initial value. Write = <value> after the type"
