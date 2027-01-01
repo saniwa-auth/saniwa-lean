@@ -30,7 +30,7 @@ requirement rfc6749/code/reuse-denied
   when "An authorization code is used more than once"
   quote "If an authorization code is used more than once,
     the authorization server MUST deny the request"
-  verified no
+  verified yes
 
 requirement rfc6749/code/single-use
   "Do not use an authorization code twice"
@@ -40,7 +40,7 @@ requirement rfc6749/code/single-use
   when "The client holds an authorization code"
   quote "  The client MUST NOT use	the authorization code \
     more than once.  "
-  verified no
+  verified yes
 
 requirement rfc6749/code/reuse-revokes
   "Revoke the tokens issued from a reused code"
@@ -49,7 +49,7 @@ requirement rfc6749/code/reuse-revokes
   subject AS
   when "An authorization code is used more than once"
   quote "SHOULD revoke (when possible) all tokens previously issued based on that authorization code"
-  verified no
+  verified yes
 
 requirement rfc6749/token/validate
   "Validate a token request"
@@ -58,7 +58,7 @@ requirement rfc6749/token/validate
   subject AS
   when "A token request arrives"
   quote "The authorization server MUST:"
-  verified no
+  verified yes
 
 requirement rfc6749/token/code-valid
   "Verify the authorization code"
@@ -68,17 +68,7 @@ requirement rfc6749/token/code-valid
   subject AS
   when "A token request arrives"
   quote "verify that the authorization code is valid"
-  verified no
-
-requirement rfc6749/token/code-valid/detail
-  "Verify the authorization code, one level further down"
-  section "4.1.3"
-  level none
-  under rfc6749/token/code-valid
-  subject unspecified
-  when "A token request arrives"
-  quote "verify that the authorization code is valid"
-  verified no
+  verified yes
 
 requirement rfc7636/verify/mismatch
   "Reject a code verifier that does not match"
@@ -86,8 +76,9 @@ requirement rfc7636/verify/mismatch
   level MUST
   subject AS
   when "The values are not equal"
-  quote "If the values are not equal, an error response indicating \"invalid_grant\""
-  verified no
+  quote "If the values are not equal, an error response indicating \"invalid_grant\"
+    as described in Section 5.2 of [RFC6749] MUST be returned."
+  verified yes
 
 design_decision library/design/reuse
   "Revoke tokens when a code is reused"

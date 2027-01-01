@@ -6,13 +6,13 @@ inductive DocumentStatus where
 
 inductive Level where
   | must | mustNot | required | shall | shallNot
-  | should | shouldNot | recommended | may | optional
+  | should | shouldNot | recommended | notRecommended | may | optional
   | none
   deriving Inhabited, BEq, DecidableEq, Repr
 
 def Level.all : List Level :=
-  [.must, .mustNot, .required, .shall, .shallNot, .should, .shouldNot, .recommended, .may,
-    .optional, .none]
+  [.must, .mustNot, .required, .shall, .shallNot, .should, .shouldNot, .recommended,
+    .notRecommended, .may, .optional, .none]
 
 def Level.word : Level → String
   | .must => "MUST"
@@ -23,13 +23,14 @@ def Level.word : Level → String
   | .should => "SHOULD"
   | .shouldNot => "SHOULD NOT"
   | .recommended => "RECOMMENDED"
+  | .notRecommended => "NOT RECOMMENDED"
   | .may => "MAY"
   | .optional => "OPTIONAL"
   | .none => "none"
 
 def Level.mandatory : Level → Bool
   | .must | .mustNot | .required | .shall | .shallNot => true
-  | .should | .shouldNot | .recommended | .may | .optional | .none => false
+  | .should | .shouldNot | .recommended | .notRecommended | .may | .optional | .none => false
 
 structure Keywords where
   «section» : String
@@ -89,9 +90,13 @@ def Source.label : Source → String
   | .requirement r => r.id
   | .designDecision d => d.id
 
-def mandatoryThrough (find : String → Option Requirement) : Nat → Requirement → Bool
-  | 0, r => r.level.mandatory
+def strengthThrough (find : String → Option Requirement) : Nat → Requirement → Level
+  | 0, r => r.level
   | fuel + 1, r =>
-    r.level.mandatory || ((r.under.bind find).map (mandatoryThrough find fuel)).getD false
+    if r.level != Level.none then r.level
+    else ((r.under.bind find).map (strengthThrough find fuel)).getD Level.none
+
+def mandatoryThrough (find : String → Option Requirement) (fuel : Nat) (r : Requirement) : Bool :=
+  (strengthThrough find fuel r).mandatory
 
 end Saniwa.Core

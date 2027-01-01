@@ -4,7 +4,8 @@ open Lean
 namespace Saniwa
 
 syntax saniwaLevel := (&"MUST" (&"NOT")?) <|> &"REQUIRED" <|> (&"SHALL" (&"NOT")?) <|>
-  (&"SHOULD" (&"NOT")?) <|> &"RECOMMENDED" <|> &"MAY" <|> &"OPTIONAL" <|> &"none"
+  (&"SHOULD" (&"NOT")?) <|> &"RECOMMENDED" <|> (&"NOT" &"RECOMMENDED") <|>
+  &"MAY" <|> &"OPTIONAL" <|> &"none"
 syntax saniwaKeywords := &"none" <|> (str str)
 
 syntax (name := saniwaActor) &"actor " ident str : saniwaDecl

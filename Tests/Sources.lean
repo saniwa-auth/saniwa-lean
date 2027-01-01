@@ -20,22 +20,25 @@ run_cmd do
   expectEq (Env.documentOf env "library-rules") (some
     { id := "library-rules", title := "Lending rules of the town library", version := "2",
       date := "2024-02-29", status := .draft, url := "https://example.org/library/rules",
-      keywords := none })
+      keywords := some ⟨"1", "The words MUST and MAY have the meanings of RFC 2119"⟩ })
+  expectEq ((Env.documentOf env "library-notes").map (·.keywords)) (some none)
   expectEq (Env.requirementOf env "rfc6749/code/reuse-denied") (some
     { id := "rfc6749/code/reuse-denied", title := "Reject a reused authorization code",
       document := "rfc6749", «section» := "4.1.2", level := .must, under := none,
       subject := .actor "AS", condition := "An authorization code is used more than once",
       quote := "If an authorization code is used more than once, the authorization server MUST deny the request",
-      verified := false })
+      verified := true })
   expectEq ((Env.requirementOf env "rfc6749/code/single-use").map (·.quote))
     (some "The client MUST NOT use the authorization code more than once.")
   expectEq ((Env.requirementOf env "rfc6749/code/single-use").map (·.level)) (some .mustNot)
   expectEq ((Env.requirementOf env "rfc7636/verify/mismatch").map (·.quote))
-    (some "If the values are not equal, an error response indicating \"invalid_grant\"")
+    (some "If the values are not equal, an error response indicating \"invalid_grant\" as described in Section 5.2 of [RFC6749] MUST be returned.")
   expectEq ((Env.requirementOf env "rfc6749/token/code-valid").map fun r => (r.level, r.under))
     (some (.none, some "rfc6749/token/validate"))
-  expectEq ((Env.requirementOf env "rfc6749/token/code-valid/detail").map (·.subject))
+  expectEq ((Env.requirementOf env "library-rules/loan/check/card/photo").map (·.subject))
     (some .unspecified)
+  expectEq ((Env.requirementOf env "library-rules/loan/check/renewal/reminder").map (·.verified))
+    (some false)
   expectEq ((Env.requirementOf env "library-rules/loan/shelf").map (·.verified)) (some true)
   expectEq (Env.designDecisionOf env "library/design/reuse") (some
     { id := "library/design/reuse", summary := "Revoke tokens when a code is reused",
@@ -45,7 +48,11 @@ run_cmd do
     (some [])
   for (id, mandatory) in [("rfc6749/code/reuse-denied", some true),
       ("rfc6749/code/single-use", some true), ("rfc6749/code/reuse-revokes", some false),
-      ("rfc6749/token/code-valid", some true), ("rfc6749/token/code-valid/detail", some true),
+      ("rfc6749/token/code-valid", some true), ("library-rules/loan/check", some true),
+      ("library-rules/loan/check/renewal", some false),
+      ("library-rules/loan/check/renewal/reminder", some false),
+      ("library-rules/loan/check/card", some true),
+      ("library-rules/loan/check/card/photo", some true),
       ("library-rules/loan/shelf", some false), ("rfc6749/unknown", none)] do
     expectEq (id, Env.requirementMandatory env id) (id, mandatory)
   expectEq (Env.clashes env) []
@@ -73,7 +80,7 @@ actor Lending.Desk "Lending desk"
 
 /-- error: the actor title is empty -/
 #guard_msgs in
-actor Desk "  "
+actor Counter "  "
 
 /-- error: duplicate document ID: rfc6749 -/
 #guard_msgs in
@@ -148,9 +155,9 @@ requirement rfc6749/code/
   quote "Text"
   verified no
 
-/-- error: document library-rules declares no keywords, so the level must be none -/
+/-- error: document library-notes declares no keywords, so the level must be none -/
 #guard_msgs in
-requirement library-rules/loan/limit
+requirement library-notes/loan/limit
   "A level without keywords"
   section "1"
   level SHOULD NOT
@@ -254,3 +261,39 @@ design_decision library/design/joined "Joined" reason "Text"
 design_decision library/design/continued "Continued"
   reason
   "Text"
+
+requirement rfc6749/code/not-recommended
+  "A level of two words that starts with NOT"
+  section "1"
+  level NOT
+    RECOMMENDED
+  subject unspecified
+  when "Always"
+  quote "Text"
+  verified no
+
+register_requirement_ids library/loan/registered-only
+
+design_decision library/design/registered "Relates a registered ID"
+  reason "The ID has no declaration yet"
+  relates library/loan/registered-only rfc6749/code/reuse-denied
+
+run_cmd do
+  let env ← getEnv
+  expectEq ((Env.requirementOf env "rfc6749/code/not-recommended").map (·.level))
+    (some .notRecommended)
+  expectEq (Env.requirementMandatory env "rfc6749/code/not-recommended") (some false)
+  expectEq ((Env.designDecisionOf env "library/design/registered").map (·.relates))
+    (some ["library/loan/registered-only", "rfc6749/code/reuse-denied"])
+
+run_cmd do
+  for (level, i) in Level.all.zipIdx do
+    let id := s!"rfc6749/level/word{i}"
+    let text := "\n".intercalate
+      [s!"requirement {id}", "  \"Level word\"", "  section \"1\"", s!"  level {level.word}",
+        "  subject unspecified", "  when \"Always\"", "  quote \"Text\"", "  verified no"]
+    let .ok stx := Parser.runParserCategory (← getEnv) `command text
+      | throwError "cannot parse the level {level.word}"
+    withTheReader Elab.Command.Context (fun c => { c with fileMap := text.toFileMap }) <|
+      Elab.Command.elabCommand stx
+    expectEq ((Env.requirementOf (← getEnv) id).map (·.level)) (some level)

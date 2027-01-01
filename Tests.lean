@@ -17,6 +17,7 @@ import Tests.Semantics
 import Tests.Sources
 import Tests.Sources.Duplicate
 import Tests.Sources.Migration
+import Tests.Sources.Strength
 import Tests.Sources.Subject
 import Tests.Words
 

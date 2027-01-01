@@ -49,7 +49,7 @@ error: unknown document: library-parse. A requirement ID starts with the ID of i
 ---
 error: expected a document ID (a word that starts with a letter and has no /)
 ---
-error: expected 'MUST', 'REQUIRED', 'SHALL', 'SHOULD', 'RECOMMENDED', 'MAY', 'OPTIONAL', 'none'
+error: expected 'MUST', 'REQUIRED', 'SHALL', 'SHOULD', 'RECOMMENDED', 'NOT', 'MAY', 'OPTIONAL', 'none'
 -/
 #guard_msgs in
 isolated load_model "../Models/Sources/Parse.lean"

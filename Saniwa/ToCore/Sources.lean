@@ -116,8 +116,7 @@ private def designDecisionSource (d : Syntax) : CommandElabM Core.DesignDecision
   let mut relates : List String := []
   for ref in (d[5].getArgs[1]?.map (·.getArgs)).getD #[] do
     let requirement := idText ref
-    unless (requirementOf env requirement).isSome do
-      throwErrorAt ref s!"unknown requirement ID: {requirement}"
+    if let some problem := idProblem env .requirement requirement then throwErrorAt ref problem
     if relates.contains requirement then
       throwErrorAt ref s!"{requirement} appears twice in relates"
     relates := relates ++ [requirement]

@@ -3,6 +3,12 @@ import Tests.Vocabulary
 import Tests.Ids.First
 import Tests.Ids.Second
 
+/-- error: requirement ID is registered more than once: library/shared/id -/
+#guard_msgs in
+design_decision library/design/early "Before the declaration"
+  reason "Two modules registered the ID"
+  relates library/shared/id
+
 document library "Library rules"
   version "1"
   date "2024-01-01"
@@ -18,6 +24,10 @@ requirement library/shared/id
   when "Always"
   quote "Text"
   verified yes
+
+design_decision library/design/late "After the declaration"
+  reason "The declaration is used"
+  relates library/shared/id
 
 load_model "../Models/Errors/SharedId.lean"
 

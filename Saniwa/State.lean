@@ -120,6 +120,17 @@ def isDeclared (env : Environment) : IdKind → String → Bool
   | .requirement, id => (registry env).requirements.contains id
   | .decision, id => (registry env).designDecisions.contains id
 
+def idProblem (env : Environment) (kind : IdKind) (id : String) : Option String :=
+  if isDeclared env kind id then none else
+  let table := (registry env).ids kind
+  match table.getD id 0 with
+  | 0 => some <|
+    if table.isEmpty && (declaredIds env kind).isEmpty then
+      s!"no {kind.label} IDs are registered, so {id} cannot be checked. Register the IDs with {kind.command} in a Lean module and import it before loading the model"
+    else s!"unknown {kind.label} ID: {id}"
+  | 1 => none
+  | _ => some s!"{kind.label} ID is registered more than once: {id}"
+
 def registerIds (kind : IdKind) (ids : Array Syntax) : CommandElabM Unit := do
   for stx in ids do
     let id := stx[0].getAtomVal

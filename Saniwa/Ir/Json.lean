@@ -40,8 +40,8 @@ def DocumentStatus.name : DocumentStatus → String
   | .draft => "draft"
 
 def Level.all : List Level :=
-  [.must, .mustNot, .required, .shall, .shallNot, .should, .shouldNot, .recommended, .may,
-    .optional, .none]
+  [.must, .mustNot, .required, .shall, .shallNot, .should, .shouldNot, .recommended,
+    .notRecommended, .may, .optional, .none]
 
 def Level.name : Level → String
   | .must => "MUST"
@@ -52,6 +52,7 @@ def Level.name : Level → String
   | .should => "SHOULD"
   | .shouldNot => "SHOULD NOT"
   | .recommended => "RECOMMENDED"
+  | .notRecommended => "NOT RECOMMENDED"
   | .may => "MAY"
   | .optional => "OPTIONAL"
   | .none => "none"
