@@ -138,7 +138,7 @@ def trInvariant (d : Syntax) : M Core.Decl := do
 
 partial def freeVars (env : Environment) (stx : Syntax) (bound : List String := []) :
     List (String × Ty × Syntax) :=
-  if stx.getKind == ``sxForAll then
+  if stx.getKind == ``sxForAll || stx.getKind == ``sxForSome then
     let (found, inner) := stx[2].getSepArgs.foldl (init := ([], bound)) fun (found, bound) r =>
       (found ++ freeVars env r[2] bound, nameOf r[0] :: bound)
     found ++ freeVars env stx[4] inner
@@ -176,6 +176,7 @@ partial def claimProp (ctx : Ctx) (stx : TSyntax `sx) : M Core.Prop' := withRef 
   | `(sx| ($e)) => claimProp ctx e
   | `(sx| not $a) => return .not stx (← claimProp ctx a)
   | `(sx| $a and $b) => return .and stx (← claimProp ctx a) (← claimProp ctx b)
+  | `(sx| $a or $b) => return .or stx (← claimProp ctx a) (← claimProp ctx b)
   | `(sx| $a = $b) =>
     let a ← tr ctx none a
     let b ← tr ctx (some a.ty) b

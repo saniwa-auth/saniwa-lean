@@ -1,4 +1,4 @@
-import Saniwa.ToCore.Context
+import Saniwa.ToCore.Forms
 open Lean Elab Command
 
 namespace Saniwa.ToCore
@@ -90,6 +90,18 @@ partial def tr (ctx : Ctx) (want : Option Ty) (stx : TSyntax `sx) : M Core.Expr 
     let b ← tr ctx (some .int) b
     expect stx want .bool
     return .lt { ty := .bool, ref := stx } a b
+  | `(sx| $a <= $b) =>
+    let (a, b) ← intOperands a b
+    return .le { ty := .bool, ref := stx } a b
+  | `(sx| $a > $b) =>
+    let (a, b) ← intOperands a b
+    return .gt { ty := .bool, ref := stx } a b
+  | `(sx| $a >= $b) =>
+    let (a, b) ← intOperands a b
+    return .ge { ty := .bool, ref := stx } a b
+  | `(sx| $a or $b) =>
+    let (a, b) ← boolOperands a b
+    return .or { ty := .bool, ref := stx } a b
   | `(sx| $a in $s) => membership a s false
   | `(sx| $a not in $s) => membership a s true
   | `(sx| $a + $b) =>
@@ -100,18 +112,8 @@ partial def tr (ctx : Ctx) (want : Option Ty) (stx : TSyntax `sx) : M Core.Expr 
     expect stx want .int
     return .add { ty := .int, ref := stx } a b isDuration
   | `(sx| $a is $c:ident($v:ident) where $body) =>
-    unless c.getId == `Some do complain c "write Some(name) after \"is\""
-    let a ← tr ctx none a
-    let inner ← match a.ty with
-      | .option i => pure i
-      | t =>
-        complain stx.raw[0]
-          s!"\"is Some(...)\" applies to an Option value, but this expression is {Core.showTy t}"
-        pure t
-    let bound ← newBinder ctx.caps v (nameOf v) inner
-    let body ← tr (ctx.bind bound) (some .bool) body
-    expect stx want .bool
-    return .isSome { ty := .bool, ref := stx } a bound body
+    trIs (tr ctx) ctx.caps (fun bound body => tr (ctx.bind bound) (some .bool) body)
+      want stx.raw a c v body
   | `(sx| ok $v) =>
     let some (.result o e) := want | throwErrorAt stx "\"ok\" is not allowed here"
     let v ← tr ctx (some o) v
@@ -122,12 +124,23 @@ partial def tr (ctx : Ctx) (want : Option Ty) (stx : TSyntax `sx) : M Core.Expr 
     return .error { ty := .result o e, ref := stx } f
   | _ =>
     let raw := stx.raw
-    if raw.getKind == ``sxProj then trProj raw
+    if raw.getKind == ``sxNum then
+      expect raw want .int
+      return .int { ty := .int, ref := raw } (← natLit raw)
+    else if raw.getKind == ``sxMarked then
+      let body ← tr ctx want ⟨raw[1]⟩
+      return .marked { ty := body.ty, ref := raw, outer := body.info.outer } (idText raw[2][1]) body
+    else if raw.getKind == ``sxSet then trSetLit (tr ctx) want raw
+    else if raw.getKind == ``sxMap then trMapLit (tr ctx) want raw
+    else if raw.getKind == ``sxProj then trProj raw
     else if raw.getKind == ``sxWith then trWith raw
     else if raw.getNumArgs == 4 && atomText raw[1] == "{" then trRecord raw
     else if raw.getKind == ``sxForAll then
       expect raw want .bool
-      trForAll ctx raw raw[2].getSepArgs.toList raw[4]
+      trQuant "for all" .forAll ctx raw raw[2].getSepArgs.toList raw[4]
+    else if raw.getKind == ``sxForSome then
+      expect raw want .bool
+      trQuant "for some" .forSome ctx raw raw[2].getSepArgs.toList raw[4]
     else if atomText raw[0] == "if" then trIf raw
     else throwErrorAt stx "this form of expression is not allowed here"
 where
@@ -136,8 +149,15 @@ where
     let b ← tr ctx (some .bool) b
     expect stx want .bool
     return (a, b)
+  intOperands (a b : TSyntax `sx) : M (Core.Expr × Core.Expr) := do
+    let a ← tr ctx (some .int) a
+    let b ← tr ctx (some .int) b
+    expect stx want .bool
+    return (a, b)
   membership (a s : TSyntax `sx) (negated : Bool) : M Core.Expr := do
-    let s ← tr ctx none s
+    let s ← if isSetLiteral s.raw then
+        tr ctx (some (.set (← tr ctx none a).ty)) s
+      else tr ctx none s
     let (elem, set) ← match s.ty with
       | .set e => pure (e, s)
       | .map k _ => pure (k, Core.Expr.mapKeys { ty := .set k, ref := stx } s)
@@ -170,17 +190,19 @@ where
     if fty.isNone then complain f s!"{n} has no field {fname}"
     let v ← tr ctx fty ⟨raw[4]⟩
     return .update { ty := t.ty, ref := raw } t fname f v
-  trForAll (ctx : Ctx) (whole : Syntax) (ranges : List Syntax) (body : Syntax) : M Core.Expr := do
+  trQuant (word : String)
+      (quant : Core.Info → Core.Binder → Core.Expr → Core.Expr → Core.Expr)
+      (ctx : Ctx) (whole : Syntax) (ranges : List Syntax) (body : Syntax) : M Core.Expr := do
     match ranges with
     | [] => tr ctx (some .bool) ⟨body⟩
     | r :: rest =>
       let s ← tr ctx none ⟨r[2]⟩
       let .set elem := s.ty
         | throwErrorAt r[2]
-            s!"the range of \"for all\" must be a Set, but this expression is {Core.showTy s.ty}"
+            s!"the range of \"{word}\" must be a Set, but this expression is {Core.showTy s.ty}"
       let bound ← newBinder ctx.caps r[0] (nameOf r[0]) elem
-      let inner ← trForAll (ctx.bind bound) whole rest body
-      return .forAll { ty := .bool, ref := whole } bound s inner
+      let inner ← trQuant word quant (ctx.bind bound) whole rest body
+      return quant { ty := .bool, ref := whole } bound s inner
   trIf (raw : Syntax) : M Core.Expr := do
     let c ← tr ctx (some .bool) ⟨raw[1]⟩
     let a ← tr ctx want ⟨raw[4]⟩
@@ -199,6 +221,15 @@ where
       let a ← tr ctx inner args[0]!
       expect f want (.option a.ty)
       return .some (info (.option a.ty)) a
+    if name == "Duration" then
+      arity 1
+      expect f want (.named "Duration")
+      return ← trDuration stx args[0]!.raw
+    if name == "seconds" then
+      arity 1
+      let d ← tr ctx (some (.named "Duration")) args[0]!
+      expect f want .int
+      return .seconds (info .int) d
     if name == "keys" then
       arity 1
       let m ← tr ctx none args[0]!
@@ -294,6 +325,19 @@ partial def guardProp (ctx : Ctx) (stx : TSyntax `sx) : M Core.Prop' := withRef 
   | `(sx| ($e)) => guardProp ctx e
   | `(sx| not $a) => return .not stx (← guardProp ctx a)
   | `(sx| $a and $b) => return .and stx (← guardProp ctx a) (← guardProp ctx b)
+  | `(sx| $a or $b) => return .or stx (← guardProp ctx a) (← guardProp ctx b)
+  | `(sx| $a <= $b) =>
+    let a ← tr ctx (some .int) a
+    let b ← tr ctx (some .int) b
+    return .le stx a b
+  | `(sx| $a > $b) =>
+    let a ← tr ctx (some .int) a
+    let b ← tr ctx (some .int) b
+    return .gt stx a b
+  | `(sx| $a >= $b) =>
+    let a ← tr ctx (some .int) a
+    let b ← tr ctx (some .int) b
+    return .ge stx a b
   | `(sx| $a = $b) =>
     let a ← tr ctx none a
     let b ← tr ctx (some a.ty) b

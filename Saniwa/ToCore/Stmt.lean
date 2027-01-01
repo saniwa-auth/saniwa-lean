@@ -13,11 +13,13 @@ def calledRules (e : Core.Expr) : List String :=
 def trRuleMatch (ctx : Ctx) (ret : Ty) (body : Syntax) : M Core.Body := withRef body do
   let env ← getEnv
   let scrutinee ← tr ctx none ⟨body[1]⟩
-  let cases : List (String × Option Ty) ← match scrutinee.ty with
-    | .option i => pure [("Some", some i), ("None", none)]
+  let (cases, enum) : List (String × Option Ty) × Option String ← match scrutinee.ty with
+    | .option i => pure ([("Some", some i), ("None", none)], none)
     | .named n => match ctorsOf env n with
-      | some cs => pure cs
+      | some cs => pure (cs, some n)
       | none => throwErrorAt body[1] s!"{n} cannot be matched on"
+    | .result o e =>
+      resultCases body[1] o e (body[2].getArgs.toList.map fun arm => nameOf arm[0][0])
     | t => throwErrorAt body[1] s!"{Core.showTy t} cannot be matched on"
   let mut seen : List String := []
   let mut arms : Array Core.ValueArm := #[]
@@ -29,7 +31,7 @@ def trRuleMatch (ctx : Ctx) (ret : Ty) (body : Syntax) : M Core.Body := withRef 
       | throwErrorAt ctor s!"{Core.showTy scrutinee.ty} has no case {name}"
     if seen.contains name then complain ctor s!"duplicate case {name}"
     seen := name :: seen
-    if let .named n := scrutinee.ty then singleValue ctor n name
+    if let some n := enum then singleValue ctor n name
     let group := pat[1]
     let binder : Option Syntax := if group.getNumArgs == 0 then none else some group[1]
     if payload.isSome != binder.isSome then
@@ -67,7 +69,7 @@ def trRuleSteps (ctx : Ctx) (ret : Ty) (records : Option String) (body : Syntax)
       let mark := markOf st[4]
       let held := (calledRules cond).any fun n =>
         ((ruleOf env n).map (!·.constraints.isEmpty)).getD false
-      if mark.isNone && !held then
+      if mark.isNone && !held && !(cond matches .marked ..) then
         throwErrorAt st "this condition has no basis. Write [ID], or call a rule that has a basis"
       let record ← (st[5].getArgs[1]?).mapM fun sx => do
         let some r := records
@@ -86,6 +88,9 @@ def trRuleSteps (ctx : Ctx) (ret : Ty) (records : Option String) (body : Syntax)
 def bindValue (bound : Core.Binder) (value : Core.Expr) : Core.Bind :=
   match value with
   | .mapGet _ map key => .letKey bound map key
+  | .marked i mark body => match bindValue bound body with
+    | .letKey b map key => .letKey b (.marked { i with ty := map.ty } mark map) key
+    | _ => .let_ bound value
   | _ => .let_ bound value
 
 def writable (ctx : Ctx) (ref : Syntax) (name : String) : M Ty := do
@@ -190,10 +195,12 @@ where
     let unitCases (name : String) : M (List (String × Option Ty)) := do
       let some cs := ctorsOf env name | throwErrorAt st[1] s!"{name} cannot be matched on"
       return cs
+    let written := st[2].getArgs.toList.flatMap fun arm =>
+      let pat := arm[0][0]
+      if pat.getKind == `null then pat.getSepArgs.toList.map nameOf
+      else [if pat[0].isAtom then atomText pat[0] else nameOf pat[0]]
     let (cases, enum) ← match scrutinee.ty with
-      | .result o (.named e) => do
-        let cs ← unitCases e
-        pure (("ok", some o) :: cs, some e)
+      | .result o e => resultCases st[1] o e written
       | .outcome o (.named e) r fs => do
         let cs ← unitCases e
         pure (("ok", some o) ::

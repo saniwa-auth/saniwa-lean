@@ -41,6 +41,7 @@ def wordAnd : Parser := nonReservedSymbol "and" true
 def wordIs : Parser := nonReservedSymbol "is" true
 def wordImplies : Parser := nonReservedSymbol "implies" true
 def wordNot : Parser := nonReservedSymbol "not" true
+def wordOr : Parser := nonReservedSymbol "or" true
 
 @[combinator_formatter wordAnd] def wordAnd.formatter : Formatter :=
   Formatter.nonReservedSymbolNoAntiquot.formatter "and"
@@ -57,6 +58,10 @@ def wordNot : Parser := nonReservedSymbol "not" true
 @[combinator_formatter wordNot] def wordNot.formatter : Formatter :=
   Formatter.nonReservedSymbolNoAntiquot.formatter "not"
 @[combinator_parenthesizer wordNot] def wordNot.parenthesizer : Parenthesizer :=
+  Parenthesizer.visitToken
+@[combinator_formatter wordOr] def wordOr.formatter : Formatter :=
+  Formatter.nonReservedSymbolNoAntiquot.formatter "or"
+@[combinator_parenthesizer wordOr] def wordOr.parenthesizer : Parenthesizer :=
   Parenthesizer.visitToken
 
 end Saniwa

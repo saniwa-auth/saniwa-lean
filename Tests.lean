@@ -20,5 +20,7 @@ import Tests.Sources.Migration
 import Tests.Sources.Strength
 import Tests.Sources.Subject
 import Tests.Words
+import Tests.Expressions
+import Tests.Semantics.Expressions
 
 #guard Lean.versionString == "4.37.1"

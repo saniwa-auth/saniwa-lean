@@ -1,4 +1,4 @@
-import Saniwa.Emit.Context
+import Saniwa.Emit.Forms
 open Lean Elab Command
 
 namespace Saniwa.Emit
@@ -108,6 +108,35 @@ partial def expr (e : Core.Expr) : M Term := withRef e.ref do
     match target with
     | .none => return ⟨i.ref⟩
     | .some t => `($(← expr t).$(localId name):ident)
+  | .int _ value => intLit value
+  | .le _ a b => `(decide ($(← expr a) ≤ $(← expr b)))
+  | .gt _ a b => `(decide ($(← expr a) > $(← expr b)))
+  | .ge _ a b => `(decide ($(← expr a) ≥ $(← expr b)))
+  | .or _ a b => `(($(← expr a) || $(← expr b)))
+  | .forSome _ b set body =>
+    let s ← expr set
+    let inner ← expr body
+    let bound ← sourceId b
+    `($(mkCIdent ``Saniwa.Model.Set.any) $s (fun $bound => $inner))
+  | .durationLit _ value =>
+    `($(mkCIdent ``Saniwa.Model.Duration.mk) $(Syntax.mkNumLit (toString value)))
+  | .seconds _ value =>
+    `(($(mkCIdent ``Saniwa.Model.Duration.seconds) $(← expr value) : $(mkCIdent ``Int)))
+  | .setLit i items => setLit i.ty (← items.mapM expr)
+  | .mapLit i entries => mapLit i.ty (← entries.mapM fun (k, v) => return (← expr k, ← expr v))
+  | .marked _ _ body => expr body
+  | .isCase _ scrutinee ctor cases b body =>
+    let a ← expr scrutinee
+    let .named type := scrutinee.ty | throwError "internal error: case test of a value without cases"
+    let h ← factName
+    let inner ← withFact s!"{Env.srcText scrutinee.info.outer} = {ctor}({b.name})" <| expr body
+    let bound ← sourceId b
+    let head := mkCIdent (Env.modelName type ++ Name.mkSimple ctor)
+    let mut alts := #[← `(Lean.Parser.Term.matchAltExpr| | $head:ident $bound => $inner)]
+    if cases.length > 1 then
+      alts := alts.push (← `(Lean.Parser.Term.matchAltExpr| | _ => false))
+    let found ← matchOn h a alts
+    `(($found))
 
 partial def prop : Core.Prop' → M Term
   | .not ref a => withRef ref do `((¬ $(← prop a)))
@@ -134,5 +163,9 @@ partial def prop : Core.Prop' → M Term
     if let some ty := hook then body ← `((∀ ($hookId : $ty), $body))
     return body
   | .holds ref a => withRef ref do `($(← expr a) = true)
+  | .or ref a b => withRef ref do `(($(← prop a) ∨ $(← prop b)))
+  | .le ref a b => withRef ref do `($(← expr a) ≤ $(← expr b))
+  | .gt ref a b => withRef ref do `($(← expr a) > $(← expr b))
+  | .ge ref a b => withRef ref do `($(← expr a) ≥ $(← expr b))
 
 end Saniwa.Emit
