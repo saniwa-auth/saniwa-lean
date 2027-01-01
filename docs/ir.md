@@ -43,6 +43,11 @@ The command also writes nothing in the following cases.
 - An earlier declaration or `load_model` has an error.
 - A declaration is still waiting for another one.
 - Two modules declare the same name.
+
+The check for syntax errors has two known problems. Both need syntax that the file itself defines with `local` or `scoped`, or with a command such as `syntax` or `macro`.
+
+- The command can miss a declaration that Lean skipped. This happens when the declaration uses the syntax before it is available, and the next command makes it available. Lean still reports the syntax error. Do not use the JSON of a file for which Lean reports an error.
+- The command can refuse a correct file. This happens when a command contains `#guard_msgs` and uses local syntax, and the next command ends the scope of that syntax.
 - A mark refers to a basis that is not declared.
 
 A custom elaborator can run the command from inside a term. saniwa then does not receive the syntax errors that Lean found, so it parses the file above again. This can refuse a correct file that uses local or scoped syntax. Write the command directly in the file to avoid this.

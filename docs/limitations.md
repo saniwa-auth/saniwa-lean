@@ -95,6 +95,8 @@ The command writes nothing for a model with any of the following.
 - A declaration that is still waiting for another one
 - The same name declared in two modules
 
+The check for syntax errors has two known problems with syntax that the file itself defines. [Intermediate representation](ir.md#writing-a-model) describes them.
+
 ### Models that `#saniwa_ir` rejects
 
 The command fails for a model with any of the following.
