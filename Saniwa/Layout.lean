@@ -1,6 +1,7 @@
 import Saniwa.Grammar
 import Saniwa.Vocabulary.Grammar
 import Saniwa.Grammar.Sources
+import Saniwa.External.Grammar
 open Lean Elab Command
 
 namespace Saniwa
@@ -104,6 +105,9 @@ def checkDeclLayout (d : Syntax) : CommandElabM Unit := do
   let k := d.getKind
   if k == ``saniwaRule then checkRuleLayout d
   else if isSourceKind k then checkSourceLayout d
+  else if k == ``saniwaExternal then
+    headerBelow (mkNullNode (d.getArgs.extract 0 7))
+    if !d[7].isNone then startsAt d[7] 2
   else if k == ``saniwaBasisDecl then
     startsAt d[2] 2 (required := false)
     for item in d[3].getArgs do block item 2

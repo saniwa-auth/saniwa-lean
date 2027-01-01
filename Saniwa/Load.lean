@@ -34,7 +34,7 @@ private def errorAt (ictx : InputContext) (pos : String.Pos.Raw) (msg : String) 
 private def headWords : List String :=
   ["rule", "basis", "claim", "transition", "action", "attacker", "invariant", "event", "history",
     "group", "on", "identifier", "text", "enum", "union", "record", "duration", "const",
-    "choices", "state"] ++ sourceWords
+    "choices", "state", "external"] ++ sourceWords
 
 private def wordsOf (s : String) : List String :=
   (s.splitToList Char.isWhitespace).filter (!·.isEmpty)

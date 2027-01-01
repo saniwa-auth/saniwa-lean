@@ -152,7 +152,8 @@ def admit (d : Syntax) : CommandElabM Unit := do
     let name := declName d
     let ref := nameIdent d
     if ref.getId.components.length != 1 then throwErrorAt ref "a name cannot contain \".\""
-    let declared := (Env.typeDeclOf env name).isSome || (Env.valueOf env name).isSome
+    let declared := (Env.typeDeclOf env name).isSome || (Env.valueOf env name).isSome ||
+      (Env.externalOf env name).isSome
     let usesProvided := d.getKind == ``saniwaDuration && name == "Duration"
     if !declared && !usesProvided &&
         (env.contains (modelName name) || builtins.contains name) then

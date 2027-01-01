@@ -1,6 +1,6 @@
 # Vocabulary declarations
 
-This page explains how a model declares its types, fixed values, and state.
+This page explains how a model declares its types, fixed values, external functions, and state.
 
 ## Overview
 
@@ -113,6 +113,106 @@ Values can use these forms:
 - a map such as `{k => v}`
 - the empty set or map `{}`
 
+## External functions
+
+An external function is a function that the model uses but does not define. A digest function and a parser are examples. The model declares the signature, and the proofs cover every implementation.
+
+An external function does not read the state or a setting. The same arguments always give the same result.
+
+### Declaration
+
+```text
+external sha256 (input : CodeVerifier) : CodeChallenge [digest/sha256]
+  "Computes the SHA-256 digest"
+
+external parseClient (id : ClientId) : ClientParts or ParseError [client/contract]
+  "Splits a client identifier into its parts"
+
+rule verifies (verifier : CodeVerifier) (challenge : CodeChallenge) : Bool
+  "Reports whether the verifier matches the challenge"
+  sha256(verifier) = challenge
+
+rule hostedAt (id : ClientId) (host : HostName) : Bool
+  "Reports whether the client is hosted at the host"
+  match parseClient(id)
+    ok(parts) => parts.host = host
+    Malformed => false
+```
+
+- A declaration needs at least one parameter, a [basis](#bases), and a summary.
+- The result is a type, or `T or E` where `E` is a named type.
+- A parameter cannot have a condition.
+- A signature cannot contain an event or `World`.
+- The value of a constant, of choices, and of an initial state cannot use an external function, because these values are fixed.
+
+### Generated definitions
+
+Each external function becomes a type class with one field, `run`.
+
+```lean
+class Saniwa.Model.sha256.External where
+  run : CodeVerifier → CodeChallenge
+```
+
+A definition that uses the function, directly or through another definition, takes the class as an instance argument. Other definitions do not change. The arguments are in the order of the function names.
+
+```lean
+Subject.verifies [Saniwa.Model.sha256.External] :
+  CodeVerifier → CodeChallenge → Bool
+```
+
+Saniwa declares no instance.
+
+### Claims
+
+A claim holds for every implementation of the functions that it uses.
+
+```text
+claim "A matching challenge is the digest of the verifier"
+  premise verifies(verifier, challenge)
+  conclusion sha256(verifier) = challenge
+  proof external
+```
+
+The proposition starts with `∀ [Saniwa.Model.sha256.External]`. A proof introduces the instance with `intro _`.
+
+```lean
+theorem matchingIsDigest :
+    Claim.«A matching challenge is the digest of the verifier» := by
+  intro _ verifier challenge matching
+  simpa [Subject.verifies] using matching
+```
+
+### Tests and counterexamples
+
+A test gives an instance to run the definitions. Give the instance a name, so that two modules do not generate the same name.
+
+```lean
+instance testDigest : Saniwa.Model.sha256.External :=
+  ⟨fun verifier => ⟨"digest of " ++ verifier.value⟩⟩
+
+#guard Subject.verifies ⟨"abc"⟩ ⟨"digest of abc"⟩
+```
+
+To show that a property does not hold for every implementation, choose the implementation in the theorem.
+
+```lean
+theorem someDigestRejects :
+    ∃ (impl : Saniwa.Model.sha256.External) (verifier : Saniwa.Model.CodeVerifier),
+      @Subject.verifies impl verifier ⟨"fixed"⟩ = false :=
+  ⟨⟨fun _ => ⟨"other"⟩⟩, ⟨"abc"⟩, by decide⟩
+```
+
+You can break an invariant in the same way. Give a state that satisfies the invariant, run a transition with your instance, and check that the new state does not satisfy it.
+
+### Events and history
+
+An event carries a proof that its rule returned it. If that rule uses external functions, the proof is about one implementation of them. The event type therefore takes the same instance arguments.
+
+- An event that one implementation created is not a value of the type for another implementation.
+- `Subject.History` takes the arguments of all the events that it lists.
+- `World` never takes an argument, because the state cannot contain an event.
+
 ## State
 
 ```text
@@ -166,6 +266,7 @@ The following declarations need a basis:
 
 - `const`
 - `duration`
+- `external`
 - a `text` type with at least one condition
 
 A basis is optional for `identifier`, `enum`, `union`, `record`, `choices`, and a `text` type without conditions.
@@ -179,6 +280,6 @@ A basis is optional for `identifier`, `enum`, `union`, `record`, `choices`, and 
 
 ## Intermediate representation
 
-The command `#saniwa_ir` writes the [intermediate representation](ir.md). The output does not yet include declared types, constants, choices, or state. The command lists the declarations that it leaves out.
+The command `#saniwa_ir` writes the [intermediate representation](ir.md). The output does not yet include declared types, constants, choices, external functions, or state. The command lists the declarations that it leaves out. A call of an external function appears as a call.
 
 The command fails when a rule, an action, or an invariant uses a constant, a set of choices, a string, or a map written as `{...}`. The output cannot express these values yet.
