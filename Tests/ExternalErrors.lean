@@ -2,6 +2,10 @@ import Tests.Support
 
 register_requirement_ids library/loan/standing
 
+structure Saniwa.Model.Incomparable where
+  value : String
+  deriving Inhabited
+
 /--
 error: external function unnamed needs at least one parameter. Use const for a fixed value
 ---
@@ -18,6 +22,10 @@ error: an external function cannot take or return an event: Entered
 error: World is the state, so it cannot be used as a type here
 ---
 error: the failure type of an external function must be a named type, not Int
+---
+error: World is the state, so it cannot be used as a type here
+---
+error: Incomparable has no Inhabited and DecidableEq instances, so it cannot be used here
 ---
 error: duplicate parameter name: card
 ---
