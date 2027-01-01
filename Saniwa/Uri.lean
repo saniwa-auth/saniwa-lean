@@ -126,6 +126,6 @@ def isUri (value : String) : Bool :=
   let chars := value.toList
   match chars.dropWhile (· != ':') with
   | ':' :: rest => Uri.scheme (chars.takeWhile (· != ':')) && Uri.afterScheme rest
-  | _ => true
+  | _ => false
 
 end Saniwa.Text
