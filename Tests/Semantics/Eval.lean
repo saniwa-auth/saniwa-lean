@@ -127,6 +127,7 @@ partial def eval (cx : Context) (j : Json) : Except String Value := do
   match ← str j "kind" with
   | "ref" => lookupName cx (← str j "name")
   | "bool" => return .bool (← j.getObjValAs? Bool "value")
+  | "int" => return .int (← j.getObjValAs? Int "value")
   | "none" => return .option none
   | "some" => return .option (some (← sub "value"))
   | "ok" => return .result true (← sub "value")
@@ -156,6 +157,10 @@ partial def eval (cx : Context) (j : Json) : Except String Value := do
     match ← str j "op" with
     | "eq" => return .bool (left == right)
     | "lt" => return .bool (decide ((← asInt left) < (← asInt right)))
+    | "le" => return .bool (decide ((← asInt left) ≤ (← asInt right)))
+    | "gt" => return .bool (decide ((← asInt left) > (← asInt right)))
+    | "ge" => return .bool (decide ((← asInt left) ≥ (← asInt right)))
+    | "or" => return .bool ((← asBool left) || (← asBool right))
     | "and" => return .bool ((← asBool left) && (← asBool right))
     | "implies" => return .bool (!(← asBool left) || (← asBool right))
     | "add" => return .int ((← asInt left) + (← asInt right))
@@ -183,13 +188,14 @@ partial def eval (cx : Context) (j : Json) : Except String Value := do
   | "setLit" => return Value.mkSet (← (← arr j "items").mapM (eval cx))
   | "union" => return Value.mkSet ((← asSet (← sub "left")) ++ (← asSet (← sub "right")))
   | "quantify" =>
-    unless (← str j "op") == "forall" do .error "unknown quantifier"
+    let op ← str j "op"
+    unless op == "forall" || op == "exists" do .error "unknown quantifier"
     let items ← asSet (← sub "set")
     let param ← str j "param"
     let body ← obj j "body"
     let results ← items.mapM fun x => do
       asBool (← eval { cx with locals := (param, x) :: cx.locals } body)
-    return .bool (results.all id)
+    return .bool (if op == "forall" then results.all id else results.any id)
   | "match" =>
     let (inner, branch) ← select cx j
     eval inner (← obj branch "body")

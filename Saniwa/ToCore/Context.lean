@@ -74,11 +74,6 @@ partial def nodesOf (stx : Syntax) (p : Syntax → Bool) : Array Syntax :=
   let here := if p stx then #[stx] else #[]
   stx.getArgs.foldl (fun acc a => acc ++ nodesOf a p) here
 
-def callHeads (d : Syntax) : List Syntax :=
-  (nodesOf d fun s => s.getKind == ``stmtRun ||
-      (s.getNumArgs == 4 && s[0].isIdent && atomText s[1] == "(")).toList.map
-    fun s => if s.getKind == ``stmtRun then s[1] else s[0]
-
 def stateTy (env : Environment) (n : String) : Option Ty :=
   ((stateFields env).find? (·.1 == n)).map (·.2)
 
