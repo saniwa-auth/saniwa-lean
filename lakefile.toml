@@ -8,5 +8,12 @@ warningAsError = true
 [[lean_lib]]
 name = "Saniwa"
 
+[[input_dir]]
+name = "models"
+path = "Tests/Models"
+text = true
+
 [[lean_lib]]
 name = "Tests"
+globs = ["Tests", "Tests.Rework.+"]
+needs = ["models"]

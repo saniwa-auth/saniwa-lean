@@ -1,0 +1,142 @@
+import Saniwa.State
+import Saniwa.Grammar
+import Saniwa.Prelude
+import Saniwa.Obligation
+import Saniwa.Outcome
+open Lean Elab Command
+
+register_option saniwa.leanErrorsOnly : Bool := {
+  defValue := false
+  descr := "skip the type checks of saniwa and observe the errors that Lean reports"
+}
+
+namespace Saniwa.Env
+
+def modelName (n : String) : Name := .str `Saniwa.Model n
+def subjectName (n : String) : Name := .str `Subject n
+def dataName (n : String) : Name := .str (subjectName n) "Data"
+
+def builtins : List String := ["Some", "keys", "put", "happened"]
+
+def srcText (stx : Syntax) : String :=
+  let raw := (stx.getSubstring? (withLeading := false) (withTrailing := false)).map (·.toString)
+  " ".intercalate ((raw.getD "").splitToList Char.isWhitespace |>.filter (!·.isEmpty))
+
+def atomText (stx : Syntax) : String :=
+  match stx with
+  | .atom _ v => v.trimAscii.toString
+  | .node _ _ args => args.foldl (fun s a => if s.isEmpty then atomText a else s) ""
+  | _ => ""
+
+def idText (ruleIdStx : Syntax) : String := ruleIdStx[0].getAtomVal
+def nameOf (i : Syntax) : String := i.getId.toString (escape := false)
+def markOf (opt : Syntax) : Option String := opt.getOptional?.map (idText ·[1])
+
+def nameIdent (d : Syntax) : Syntax := if d.getKind == ``saniwaAttack then d[2] else d[1]
+def declName (d : Syntax) : String := nameOf (nameIdent d)
+
+def leanOnly : CommandElabM Bool :=
+  return (← getOptions).getBool `saniwa.leanErrorsOnly false
+
+partial def tyOfExpr : Expr → Option Ty
+  | .const ``Int _ => some .int
+  | .const ``Bool _ => some .bool
+  | .app (.const ``Option _) a => .option <$> tyOfExpr a
+  | .app (.const ``Saniwa.Model.Set _) a => .set <$> tyOfExpr a
+  | .app (.app (.const ``Saniwa.Model.Map _) k) v => return .map (← tyOfExpr k) (← tyOfExpr v)
+  | .const (.str `Saniwa.Model n) _ => some (.named n)
+  | _ => none
+
+def fieldsOf (env : Environment) (n : String) : Option (List (String × Ty)) :=
+  if !isStructure env (modelName n) then none else
+  some <| (getStructureFields env (modelName n)).toList.filterMap fun f => do
+    let info ← env.find? (modelName n ++ f)
+    let .forallE _ _ body _ := info.type | none
+    return (f.toString (escape := false), ← tyOfExpr body)
+
+def stateFields (env : Environment) : List (String × Ty) := (fieldsOf env "World").getD []
+
+def ctorsOf (env : Environment) (n : String) : Option (List (String × Option Ty)) := do
+  if isStructure env (modelName n) then none
+  let some (.inductInfo v) := env.find? (modelName n) | none
+  return v.ctors.map fun c =>
+    (c.getString!, match env.find? c with
+      | some (.ctorInfo i) => match i.type with
+        | .forallE _ d _ _ => tyOfExpr d
+        | _ => none
+      | _ => none)
+
+partial def arrowOf : Expr → Option (List Ty × Ty)
+  | .forallE _ d b _ => do
+    let (ps, r) ← arrowOf b
+    return ((← tyOfExpr d) :: ps, r)
+  | e => (([], ·)) <$> tyOfExpr e
+
+def externOf (env : Environment) (n : String) : Option (List Ty × Ty) := do
+  let some (.opaqueInfo v) := env.find? (modelName n) | none
+  arrowOf v.type
+
+def envConstNames (env : Environment) : Array Name :=
+  (env.header.moduleNames.zip env.header.moduleData).foldl (init := #[]) fun found (name, data) =>
+    if [`Init, `Std, `Lean, `Lake].contains name.getRoot then found
+    else found ++ data.constNames.filter (`Saniwa.Model).isPrefixOf
+
+def isCtorName (env : Environment) (n : String) : Bool :=
+  (envConstNames env).any fun c =>
+    (c matches .str _ _) && c.getString! == n && !(modelName "Outcome").isPrefixOf c &&
+      (env.find? c matches some (.ctorInfo _))
+
+def coreDecls (env : Environment) : List Core.Decl :=
+  (entryExt.getState env).filterMap fun
+    | .core d => some d
+    | _ => none
+
+def register (d : Core.Decl) : CommandElabM Unit :=
+  modifyEnv fun env => entryExt.addEntry env (.core d)
+
+def ruleOf (env : Environment) (n : String) : Option Core.RuleDecl :=
+  (coreDecls env).findSome? fun
+    | .rule d => if d.name == n then some d else none
+    | _ => none
+
+def transitionOf (env : Environment) (n : String) : Option Core.TransitionDecl :=
+  (coreDecls env).findSome? fun
+    | .transition d => if d.name == n then some d else none
+    | _ => none
+
+structure EventInfo where
+  name : String
+  fields : List (String × Ty)
+  maker : String
+  deriving Inhabited
+
+def events (env : Environment) : List EventInfo :=
+  (coreDecls env).filterMap fun
+    | .event name fields maker => some ⟨name, fields, maker⟩
+    | _ => none
+
+def eventOf (env : Environment) (n : String) : Option EventInfo :=
+  (events env).find? (·.name == n)
+
+def eventsMadeBy (env : Environment) (rule : String) : List EventInfo :=
+  (events env).filter (·.maker == rule)
+
+def historyEvents (env : Environment) : List String :=
+  ((coreDecls env).findSome? fun
+    | .history es => some es
+    | _ => none).getD []
+
+def groupOf (env : Environment) (n : String) : Option (List String) :=
+  (coreDecls env).findSome? fun
+    | .group name vars => if name == n then some vars else none
+    | _ => none
+
+def recordFields (env : Environment) (n : String) : Option (List (String × Ty)) :=
+  ((eventOf env n).map (·.fields)) <|> fieldsOf env n
+
+def typeName (env : Environment) (n : String) (rawFor : Option String := none) : Name :=
+  match eventOf env n with
+  | some e => if rawFor == some e.maker then dataName n else subjectName n
+  | none => modelName n
+
+end Saniwa.Env
