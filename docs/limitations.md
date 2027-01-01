@@ -51,7 +51,14 @@ When one line of `require` joins a condition that has a basis and a condition th
 
 ### Invariants and claims
 
-Declaring an `invariant` does not prove it. saniwa-lean only generates a definition of the condition, and does not check that actions preserve it. It does not create proofs of claims either.
+Declaring an `invariant` does not prove it. A module has to run `#check_model`, as [Invariants](invariants.md) describes. saniwa-lean does not create proofs of claims.
+
+The proofs of invariants have the following limits.
+
+- A property that compares the states before and after a step cannot be declared as an invariant.
+- The proofs need a `state` declaration. They do not support a handwritten `World`.
+- `prove_obligations` does not prove every true obligation. You have to write the remaining proofs in Lean.
+- `#saniwa_ir` does not require the proofs.
 
 ### URI syntax of strings
 

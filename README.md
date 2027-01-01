@@ -16,13 +16,13 @@ Available now:
 - Declaring source documents, requirements and design decisions, and linking rules to them
 - Generating Lean definitions from a model
 - Checking which claims have a proof
+- Proving that invariants hold in every state that a model can reach
 - Writing a model as JSON in the [intermediate representation](docs/ir.md) with `#saniwa_model`
 
 Not available:
 
 - **A working OpenID Provider, or code generation for one**
 - Rules from the OpenID Connect and OAuth standards, and proofs about those protocols
-- A proof that every action preserves an invariant. Declaring an invariant does not prove it.
 
 See [Limitations](docs/limitations.md) for the full list.
 
@@ -51,6 +51,7 @@ lake test
 
 - [Specification language](docs/language.md): declarations, and the checks on a model
 - [Vocabulary declarations](docs/vocabulary.md): types, fixed values, external functions and state
+- [Invariants](docs/invariants.md): proving invariants, and what the proofs cover
 - [Bases of rules](docs/bases.md): where to write a basis, and what `require` accepts
 - [Intermediate representation](docs/ir.md): the JSON format for models, still unfinished
 - [Limitations](docs/limitations.md): what the language and the checks do not cover
