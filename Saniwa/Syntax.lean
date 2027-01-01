@@ -1,0 +1,221 @@
+import Saniwa.Layout
+import Saniwa.Deps
+import Saniwa.ToCore
+import Saniwa.Emit
+import Saniwa.Ir
+open Lean Elab Command Parser
+
+namespace Saniwa
+
+open Saniwa.Env (modelName subjectName builtins idText atomText nameOf nameIdent declName)
+
+structure Local where
+  queue : Deps.Queue := {}
+  failed : List String := []
+  unparsed : Bool := false
+  marks : Array (String × Syntax) := #[]
+  bases : Array (String × Syntax) := #[]
+  deriving Inhabited
+
+initialize localExt : EnvExtension Local ← registerEnvExtension (pure {})
+
+def modifyLocal (f : Local → Local) : CommandElabM Unit :=
+  modifyEnv fun env => localExt.modifyState env f
+
+def getLocal : CommandElabM Local := return localExt.getState (← getEnv)
+
+def modifyQueue (f : Deps.Queue → Deps.Queue) : CommandElabM Unit :=
+  modifyLocal fun l => { l with queue := f l.queue }
+
+def addEntry (e : Entry) : CommandElabM Unit :=
+  modifyEnv fun env => entryExt.addEntry env e
+
+def claimName (d : Syntax) : String := d[1].isStrLit?.getD ""
+def claimRoot (title : String) : Name := .str `Claim title
+
+def isNamed (d : Syntax) : Bool :=
+  ![``saniwaBasisDecl, ``saniwaClaim, ``saniwaHistory, ``saniwaGroup, ``saniwaOn].contains
+    d.getKind
+
+partial def nodesOf (stx : Syntax) (p : Syntax → Bool) : Array Syntax :=
+  let here := if p stx then #[stx] else #[]
+  stx.getArgs.foldl (fun acc a => acc ++ nodesOf a p) here
+
+def treatmentJson (kind : String) (reason : Option String) : Json :=
+  Json.mkObj <| [("kind", Json.str kind)] ++ (reason.map fun r => ("reason", Json.str r)).toList
+
+def elabBasisDecl (d : Syntax) : CommandElabM Unit := do
+  let id := idText d[1]
+  let title := d[2].isStrLit?.getD ""
+  if title.isEmpty then logErrorAt d[2] "the basis title is empty"
+  let mut items : Array Json := #[]
+  for item in d[3].getArgs do
+    let kw := atomText item[0]
+    let isDecision := kw == "decision"
+    let idKind : IdKind := if isDecision then .decision else .requirement
+    let table := knownIds (← getEnv) idKind
+    let refs := if item[1].getKind == `null then item[1].getArgs else #[item[1]]
+    let mut reason : Option String := none
+    if kw == "partial" || kw == "stricter" then
+      reason := item[2].getArgs[1]?.bind (·.isStrLit?)
+      if (reason.getD "").isEmpty then
+        logErrorAt item[1] s!"\"{kw}\" needs a reason. Write because \"...\" after the ID"
+    for r in refs do
+      let rid := idText r
+      match table.count rid with
+      | 0 =>
+        if table.isEmpty then
+          logErrorAt r s!"no {idKind.label} IDs are registered, so {rid} cannot be checked. Register the IDs with {idKind.command} in a Lean module and import it before loading the model"
+        else logErrorAt r s!"unknown {idKind.label} ID: {rid}"
+      | 1 => pure ()
+      | _ => logErrorAt r s!"{idKind.label} ID is registered more than once: {rid}"
+      items := items.push <| if isDecision
+        then Json.mkObj [("kind", "decision"), ("id", rid)]
+        else Json.mkObj [("kind", "requirement"), ("id", rid), ("treatment",
+          treatmentJson (if kw == "applies" then "asRequired" else if kw == "partial" then "partial"
+            else "stricter") reason)]
+  addEntry (.basis id (Json.mkObj [("id", id), ("title", title), ("basis", Json.arr items)]))
+
+def ready (d : Syntax) : CommandElabM Unit := do
+  let core ← ToCore.decl d (Deps.failedHandlers (← getLocal).failed)
+  if ← Emit.decl core then Env.register core
+
+def process (id : Nat) (s : Deps.Summary) : CommandElabM Unit := do
+  modifyQueue (·.settle id)
+  withLogging (withRef s.decl (ready s.decl))
+  if let some (constant, label) := s.produces then
+    unless (← getEnv).contains constant do
+      modifyLocal fun l => { l with failed := label :: l.failed }
+
+partial def drain : CommandElabM Unit := do
+  let some (id, s) := (← getLocal).queue.next (← Deps.observe) | return
+  process id s
+  drain
+
+def announce (decls : Array Syntax) : CommandElabM Nat := do
+  let first := (← getLocal).queue.size
+  modifyQueue (·.announce decls)
+  return first
+
+def admit (d : Syntax) : CommandElabM Unit := do
+  let env ← getEnv
+  checkDeclLayout d
+  if d.getKind == ``saniwaBasisDecl then
+    let id := idText d[1]
+    if (← getLocal).bases.any (·.1 == id) then
+      throwErrorAt d[1] s!"duplicate basis: {id}"
+    modifyLocal fun l => { l with bases := l.bases.push (id, d[1]) }
+    elabBasisDecl d
+    return
+  for m in nodesOf d (·.getKind == ``saniwaMark) do
+    modifyLocal fun l => { l with marks := l.marks.push (idText m[1], m[1]) }
+  if isNamed d then
+    let name := declName d
+    let ref := nameIdent d
+    if ref.getId.components.length != 1 then throwErrorAt ref "a name cannot contain \".\""
+    if env.contains (modelName name) || builtins.contains name then
+      throwErrorAt ref s!"{name} cannot be used, because it is the name of a provided definition"
+    if (← getLocal).queue.isPendingName name || env.contains (subjectName name) ||
+        (Env.eventOf env name).isSome then
+      throwErrorAt ref s!"duplicate name: {name}"
+  else if d.getKind == ``saniwaClaim && env.contains (claimRoot (claimName d)) then
+    throwErrorAt d[1] "duplicate claim title"
+
+def submit (id : Nat) (d : Syntax) : CommandElabM Unit := do
+  try admit d
+  catch e =>
+    modifyQueue (·.settle id)
+    throw e
+  if d.getKind == ``saniwaBasisDecl then modifyQueue (·.settle id)
+  else
+    modifyQueue (·.enqueue id)
+    drain
+
+partial def relax : CommandElabM Unit := do
+  let some (id, s, dropped) := (← getLocal).queue.relax (← Deps.observe) | return
+  modifyLocal fun l => { l with failed := dropped.map (·.label) ++ l.failed }
+  process id s
+  drain
+  relax
+
+def finish : CommandElabM Unit := do
+  relax
+  let l ← getLocal
+  for stuck in l.queue.leftovers (← Deps.observe) l.failed do
+    logErrorAt stuck.ref stuck.message
+  let imported := (entryExt.getState (← getEnv)).filterMap fun
+    | .basis id _ => some id
+    | _ => none
+  for (id, stx) in l.marks do
+    unless l.bases.any (·.1 == id) || imported.contains id do
+      logErrorAt stx s!"constraint ID without a basis: {id}"
+  unless l.unparsed do
+    for (id, stx) in l.bases do
+      unless l.marks.any (·.1 == id) do logErrorAt stx s!"no rule uses this basis: {id}"
+  modifyLocal fun _ => {}
+
+syntax (name := saniwaCommand) saniwaDecl : command
+
+def markUnparsed (name : Option String) : CommandElabM Unit :=
+  modifyLocal fun l => { l with unparsed := true, failed := name.toList ++ l.failed }
+
+@[command_elab saniwaCommand] def elabSaniwa : CommandElab := fun stx => do
+  let d := stx[0]
+  if d.hasMissing then
+    markUnparsed (if isNamed d && (nameIdent d).isIdent then some (declName d) else none)
+  else submit (← announce #[d]) d
+
+initialize addLinter {
+  name := `saniwaFinish
+  run := fun stx => do
+    if stx.isOfKind ``Parser.Command.eoi then
+      let l ← getLocal
+      unless l.queue.idle && l.marks.isEmpty && l.bases.isEmpty do finish }
+
+def resolveRefs (bases : List (String × Json)) : Nat → Json → Json
+  | 0, j => j
+  | fuel + 1, j => match j with
+    | .obj kvs => match kvs.get? "$ref" with
+      | some (.str id) => ((bases.find? (·.1 == id)).map (·.2)).getD j
+      | _ => Json.mkObj (kvs.toList.map fun (k, v) => (k, resolveRefs bases fuel v))
+    | .arr a => .arr (a.map (resolveRefs bases fuel))
+    | _ => j
+
+elab "#saniwa_ir " path:str : command => do
+  let env ← getEnv
+  let bases := (entryExt.getState env).filterMap fun
+    | .basis id m => some (id, m)
+    | _ => none
+  match Ir.lower ((Env.stateFields env).map (·.1)) (Env.coreDecls env).toArray with
+  | .error names =>
+    throwError "the intermediate representation cannot express these declarations: {", ".intercalate names}"
+  | .ok json => IO.FS.writeFile path.getString (resolveRefs bases 1000 json).pretty
+
+private def reachableTheorems (env : Environment) : List TheoremVal :=
+  let imported := (env.header.moduleNames.zip env.header.moduleData).toList.flatMap
+    fun (name, data) =>
+      if [`Init, `Std, `Lean, `Lake].contains name.getRoot then [] else data.constants.toList
+  (env.constants.map₂.toList.map (·.2) ++ imported).filterMap fun
+    | .thmInfo t => some t
+    | _ => none
+
+elab "#check_claims" : command => do
+  let env ← getEnv
+  let theorems := reachableTheorems env
+  for d in Env.coreDecls env do
+    if let .claim _ name external .. := d then
+      let claim := claimRoot name
+      let proofs := theorems.filterMap fun t =>
+        if t.type == .const claim [] then some t.name else none
+      match proofs with
+      | p :: _ =>
+        let used ← liftCoreM (collectAxioms p)
+        let extra := used.filter (![``propext, ``Quot.sound, ``Classical.choice].contains ·)
+        if used.contains ``sorryAx then logError s!"the proof uses sorry: {name}"
+        else unless extra.isEmpty do logError s!"the proof uses non-standard axioms: {name} {extra}"
+        if extra.isEmpty then logInfo s!"proved: {name} ({p}, axioms: {used})"
+      | [] =>
+        if external then logError s!"a claim declared \"external\" has no proof: {name}"
+        else logInfo s!"not proved: {name}"
+
+end Saniwa

@@ -1,0 +1,268 @@
+import Saniwa.Env
+open Lean Elab Command
+
+namespace Saniwa.Deps
+
+inductive Key where
+  | fn (name : String)
+  | eventData (event : String)
+  | sealed (event : String)
+  | history
+  | handler (event : String)
+  | group (name : String)
+  deriving Inhabited, BEq
+
+inductive Wait where
+  | untilDefined
+  | whileProvided
+  | weak
+  deriving Inhabited, BEq
+
+def Key.wait : Key → Wait
+  | .fn _ | .sealed _ => .untilDefined
+  | .eventData _ | .history | .group _ => .whileProvided
+  | .handler _ => .weak
+
+def Key.label : Key → String
+  | .fn n | .sealed n | .eventData n | .group n => n
+  | .history => "history"
+  | .handler e => s!"on {e}"
+
+structure Need where
+  key : Key
+  ref : Syntax
+  deriving Inhabited
+
+inductive Shape where
+  | rule (name : String)
+  | transition (name : String) (apply? : Option Syntax)
+  | invariant (name : String) (happened? : Option Syntax)
+  | action (name : String)
+  | event (name maker : String)
+  | history
+  | handler (event : String) (unchanged : Array Syntax)
+  | group (name : String)
+  | other
+  deriving Inhabited
+
+def Shape.name? : Shape → Option String
+  | .rule n | .transition n _ | .invariant n _ | .action n | .event n _ => some n
+  | .history | .handler .. | .group _ | .other => none
+
+def Shape.provides : Shape → List Key
+  | .rule n | .transition n _ => [.fn n]
+  | .event n _ => [.eventData n]
+  | .history => [.history]
+  | .handler e _ => [.handler e]
+  | .group g => [.group g]
+  | .invariant .. | .action _ | .other => []
+
+structure Summary where
+  decl : Syntax
+  shape : Shape
+  calls : Array Need
+  mentions : Array Syntax
+  deriving Inhabited
+
+private partial def nodes (p : Syntax → Bool) (stx : Syntax) : Array Syntax :=
+  stx.getArgs.foldl (fun found a => found ++ nodes p a) (if p stx then #[stx] else #[])
+
+private def callHeads (d : Syntax) : Array Syntax :=
+  (nodes (fun s => s.getKind == ``stmtRun ||
+      (s.getNumArgs == 4 && s[0].isIdent && Env.atomText s[1] == "(")) d).map
+    fun s => if s.getKind == ``stmtRun then s[1] else s[0]
+
+private def shapeOf (d : Syntax) (calls : Array Syntax) : Shape :=
+  let k := d.getKind
+  if k == ``saniwaRule then .rule (Env.declName d)
+  else if k == ``saniwaTransition then
+    .transition (Env.declName d) ((nodes (·.getKind == ``stmtApply) d)[0]?)
+  else if k == ``saniwaInvariant then
+    .invariant (Env.declName d) (calls.find? (Env.nameOf · == "happened"))
+  else if k == ``saniwaAction || k == ``saniwaAttack then .action (Env.declName d)
+  else if k == ``saniwaEvent then .event (Env.declName d) (Env.nameOf d[6])
+  else if k == ``saniwaHistory then .history
+  else if k == ``saniwaOn then
+    .handler (Env.nameOf d[1]) ((d[6].getArgs[1]?.map (·.getSepArgs)).getD #[])
+  else if k == ``saniwaGroup then .group (Env.nameOf d[1])
+  else .other
+
+def summarize (d : Syntax) : Summary :=
+  let calls := callHeads d
+  { decl := d
+    shape := shapeOf d calls
+    calls := calls.map fun h => ⟨.fn (Env.nameOf h), h⟩
+    mentions := nodes (·.isIdent) d }
+
+def Summary.produces (s : Summary) : Option (Name × String) :=
+  match s.shape with
+  | .event n _ => some (Env.dataName n, n)
+  | .rule n | .transition n _ | .invariant n _ | .action n => some (Env.subjectName n, n)
+  | .handler e _ => some (.str (Env.subjectName e) "apply", (Key.handler e).label)
+  | .history | .group _ | .other => none
+
+def failedHandlers (failed : List String) : List String :=
+  let head := (Key.handler "").label
+  (failed.filter (·.startsWith head)).map fun label => (label.drop head.length).toString
+
+structure Seen where
+  has : Key → Bool
+  makerOf : String → Option String
+
+def observe : CommandElabM Seen := do
+  let env ← getEnv
+  return {
+    has := fun
+      | .fn n => Env.builtins.contains n || (Env.externOf env n).isSome ||
+          (Env.ruleOf env n).isSome || (Env.transitionOf env n).isSome || Env.isCtorName env n
+      | .eventData e => (Env.eventOf env e).isSome
+      | .sealed e => env.contains (Env.subjectName e)
+      | .history => !(Env.historyEvents env).isEmpty
+      | .handler e => env.contains (.str (Env.subjectName e) "apply")
+      | .group g => (Env.groupOf env g).isSome
+    makerOf := fun n => (Env.eventOf env n).map (·.maker) }
+
+inductive Stage where
+  | announced
+  | pending
+  | settled
+  deriving Inhabited, BEq
+
+structure Entry where
+  summary : Summary
+  stage : Stage
+  deriving Inhabited
+
+structure Queue where
+  entries : Array Entry := #[]
+  deriving Inhabited
+
+namespace Queue
+
+def size (q : Queue) : Nat := q.entries.size
+
+def announce (q : Queue) (decls : Array Syntax) : Queue :=
+  { entries := q.entries ++ decls.map fun d => ⟨summarize d, .announced⟩ }
+
+def enqueue (q : Queue) (id : Nat) : Queue :=
+  { entries := q.entries.modify id fun e => { e with stage := .pending } }
+
+def settle (q : Queue) (id : Nat) : Queue :=
+  { entries := q.entries.modify id fun e => { e with stage := .settled } }
+
+def idle (q : Queue) : Bool := q.entries.all (·.stage != .pending)
+
+def isPendingName (q : Queue) (name : String) : Bool :=
+  q.entries.any fun e => e.stage == .pending && e.summary.shape.name? == some name
+
+private def unsettled (q : Queue) : Array Shape :=
+  q.entries.filterMap fun e => if e.stage == .settled then none else some e.summary.shape
+
+private def coming (q : Queue) (key : Key) : Bool :=
+  q.unsettled.any (·.provides.contains key)
+
+private def comingEvents (q : Queue) : Array (String × String) :=
+  q.unsettled.filterMap fun
+    | .event name maker => some (name, maker)
+    | _ => none
+
+private def comingHandlers (q : Queue) : Array String :=
+  q.unsettled.filterMap fun
+    | .handler event _ => some event
+    | _ => none
+
+def needs (q : Queue) (seen : Seen) (s : Summary) : Array Need :=
+  let events := q.comingEvents
+  let makerOf (n : String) := seen.makerOf n <|> (events.find? (·.1 == n)).map (·.2)
+  let isMaker (maker : String) := match s.shape with
+    | .rule r => r == maker
+    | _ => false
+  let sealedNeeds : Array Need := match s.shape with
+    | .event .. => #[]
+    | _ => s.mentions.filterMap fun i => do
+      let maker ← makerOf (Env.nameOf i)
+      if isMaker maker then none else some ⟨.sealed (Env.nameOf i), i⟩
+  let own : Array Need := match s.shape with
+    | .rule r => events.filterMap fun (e, maker) =>
+      if maker == r then some ⟨.eventData e, Env.nameIdent s.decl⟩ else none
+    | .transition _ (some apply) =>
+      #[⟨.history, apply⟩] ++ q.comingHandlers.map fun e => ⟨.handler e, apply⟩
+    | .invariant _ (some happened) => #[⟨.history, happened⟩]
+    | .handler _ unchanged => unchanged.map fun g => ⟨.group (Env.nameOf g), g⟩
+    | .transition _ none | .invariant _ none | .action _ | .event .. | .history | .group _
+    | .other => #[]
+  s.calls ++ sealedNeeds ++ own
+
+def blocking (q : Queue) (seen : Seen) (s : Summary) : Array Need :=
+  (q.needs seen s).filter fun n =>
+    !seen.has n.key && (n.key.wait == .untilDefined || q.coming n.key)
+
+def next (q : Queue) (seen : Seen) : Option (Nat × Summary) := do
+  let id ← q.entries.findIdx? fun e => e.stage == .pending && (q.blocking seen e.summary).isEmpty
+  let e ← q.entries[id]?
+  return (id, e.summary)
+
+def relax (q : Queue) (seen : Seen) : Option (Nat × Summary × List Key) :=
+  (List.range q.size).findSome? fun id => do
+    let e ← q.entries[id]?
+    guard (e.stage == .pending)
+    let missing := (q.blocking seen e.summary).toList.map (·.key)
+    guard (!missing.isEmpty && missing.all (·.wait == .weak))
+    return (id, e.summary, missing)
+
+end Queue
+
+inductive Stuck where
+  | undefined (ref : Syntax) (name : String)
+  | noMaker (ref : Syntax) (event maker : String)
+  | broken (ref : Syntax) (name : String)
+  | recursive (ref : Syntax)
+  deriving Inhabited
+
+def Stuck.ref : Stuck → Syntax
+  | .undefined r _ | .noMaker r .. | .broken r _ | .recursive r => r
+
+def Stuck.message : Stuck → String
+  | .undefined _ name => s!"undefined rule or function: {name}"
+  | .noMaker _ event maker =>
+    s!"the rule {maker}, which creates {event}, is missing or has an error"
+  | .broken _ name =>
+    s!"this declaration is not checked, because the definition of {name} has an error"
+  | .recursive _ => "this declaration is recursive. Recursive definitions are not allowed"
+
+private def target : Key → Key
+  | .sealed e | .eventData e => .fn e
+  | k => k
+
+private def ownKeys (shape : Shape) : List Key :=
+  match shape.name? with
+  | some n => [.fn n]
+  | none => shape.provides
+
+private def spread (rows : List (Summary × List Need)) : Nat → List Key → List Key
+  | 0, broken => broken
+  | fuel + 1, broken =>
+    spread rows fuel <| rows.foldl (init := broken) fun broken (s, missing) =>
+      if missing.any (fun n => broken.contains (target n.key)) then broken ++ ownKeys s.shape
+      else broken
+
+def Queue.leftovers (q : Queue) (seen : Seen) (failed : List String) : List Stuck :=
+  let pending := q.entries.toList.filter (·.stage == .pending)
+  let waiting := pending.filterMap (·.summary.shape.name?)
+  let rows := pending.map fun e =>
+    (e.summary, (q.blocking seen e.summary).toList.filter (·.key.wait != .weak))
+  let unknown (n : Need) : Bool :=
+    n.key.wait == .untilDefined && !waiting.contains n.key.label && !failed.contains n.key.label
+  let origins := rows.flatMap fun (s, missing) =>
+    if missing.any unknown then ownKeys s.shape else []
+  let broken := spread rows rows.length (failed.map .fn ++ origins)
+  rows.flatMap fun (s, missing) =>
+    match missing.filter unknown with
+    | [] => match missing.find? fun n => broken.contains (target n.key) with
+      | some n => [.broken n.ref n.key.label]
+      | none => [.recursive (Env.nameIdent s.decl)]
+    | found => found.map fun n => match seen.makerOf n.key.label with
+      | some maker => .noMaker n.ref n.key.label maker
+      | none => .undefined n.ref n.key.label
+
+end Saniwa.Deps
