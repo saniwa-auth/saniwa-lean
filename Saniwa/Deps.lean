@@ -10,6 +10,9 @@ inductive Key where
   | history
   | handler (event : String)
   | group (name : String)
+  | type (name : String)
+  | value (name : String)
+  | state
   deriving Inhabited, BEq
 
 inductive Wait where
@@ -20,11 +23,12 @@ inductive Wait where
 
 def Key.wait : Key → Wait
   | .fn _ | .sealed _ => .untilDefined
-  | .eventData _ | .history | .group _ => .whileProvided
+  | .eventData _ | .history | .group _ | .type _ | .value _ | .state => .whileProvided
   | .handler _ => .weak
 
 def Key.label : Key → String
-  | .fn n | .sealed n | .eventData n | .group n => n
+  | .fn n | .sealed n | .eventData n | .group n | .type n | .value n => n
+  | .state => stateBlockLabel
   | .history => "history"
   | .handler e => s!"on {e}"
 
@@ -43,12 +47,16 @@ inductive Shape where
   | history
   | handler (event : String) (unchanged : Array Syntax)
   | group (name : String)
+  | type (name : String)
+  | value (name : String)
+  | state
   | other
   deriving Inhabited
 
 def Shape.name? : Shape → Option String
   | .rule n | .transition n _ | .invariant n _ | .action n | .event n _ => some n
-  | .history | .handler .. | .group _ | .other => none
+  | .type n | .value n => some n
+  | .history | .handler .. | .group _ | .state | .other => none
 
 def Shape.provides : Shape → List Key
   | .rule n | .transition n _ => [.fn n]
@@ -56,6 +64,9 @@ def Shape.provides : Shape → List Key
   | .history => [.history]
   | .handler e _ => [.handler e]
   | .group g => [.group g]
+  | .type n => [.type n]
+  | .value n => [.value n]
+  | .state => [.state]
   | .invariant .. | .action _ | .other => []
 
 structure Summary where
@@ -63,6 +74,8 @@ structure Summary where
   shape : Shape
   calls : Array Need
   events : Array Syntax
+  types : Array Syntax := #[]
+  values : Array Syntax := #[]
   deriving Inhabited
 
 private partial def nodes (p : Syntax → Bool) (stx : Syntax) : Array Syntax :=
@@ -77,7 +90,7 @@ private def eventRefs (d : Syntax) : Array Syntax :=
   let idents (s : Syntax) := nodes (·.isIdent) s
   let inside := (nodes (fun _ => true) d).flatMap fun s =>
     let k := s.getKind
-    if [``tyNamed, ``tySet, ``tyMap].contains k then idents s
+    if k == ``tyNamed then idents s
     else if s.getNumArgs == 4 && s[0].isIdent && Env.atomText s[1] == "{" then #[s[0]]
     else if s.getNumArgs == 4 && s[0].isIdent && Env.atomText s[1] == "(" &&
         Env.nameOf s[0] == "happened" then idents s[2]
@@ -87,6 +100,51 @@ private def eventRefs (d : Syntax) : Array Syntax :=
   else if k == ``saniwaHistory then inside ++ idents d[1]
   else if k == ``saniwaOn then inside.push d[1]
   else inside
+
+private def typeRefs (d : Syntax) : Array Syntax :=
+  let idents (s : Syntax) := nodes (·.isIdent) s
+  let inside := (nodes (fun _ => true) d).flatMap fun s =>
+    if s.getKind == ``tyNamed then idents s
+    else if s.getNumArgs == 4 && s[0].isIdent && Env.atomText s[1] == "{" then #[s[0]]
+    else #[]
+  if d.getKind == ``saniwaRule then inside ++ ((d[5].getArgs[1]?).map idents).getD #[]
+  else inside
+
+private def binders (d : Syntax) : List String :=
+  (nodes (fun _ => true) d).toList.flatMap fun s =>
+    let k := s.getKind
+    let named (i : Syntax) := if i.isIdent then [Env.nameOf i] else []
+    if k == ``saniwaBinder || k == ``stmtLet || k == ``bindPick || k == ``bindGenerate ||
+        k == ``bindLet then named s[1]
+    else if k == ``saniwaRange then named s[0]
+    else if k == ``sxIsSome then named s[4]
+    else if k == ``saniwaPat then ((s[1].getArgs[1]?).map named).getD []
+    else if k == ``saniwaAlso then named s[2]
+    else if k == ``saniwaOn then named s[3]
+    else []
+
+private partial def expressionIdents (stx : Syntax) : Array Syntax :=
+  let k := stx.getKind
+  if stx.isIdent then #[stx]
+  else if k == ``tyNamed || k == ``tyOption || k == ``tySet || k == ``tyMap || k == ``tyParen then
+    #[]
+  else if k == ``saniwaField then expressionIdents stx[2]
+  else if k == ``sxProj || k == ``sxWith then
+    expressionIdents stx[0] ++ (if k == ``sxWith then expressionIdents stx[4] else #[])
+  else stx.getArgs.foldl (fun found a => found ++ expressionIdents a) #[]
+
+private def valueRefs (d : Syntax) : Array (String × Syntax) :=
+  let k := d.getKind
+  let roots : Array Syntax :=
+    if typeDeclKinds.contains k then #[]
+    else if valueDeclKinds.contains k then #[d[5]]
+    else if k == ``saniwaState then d[1].getArgs.filterMap fun line => line[3].getArgs[1]?
+    else d.getArgs.extract 2 d.getNumArgs
+  let bound := binders d
+  (roots.flatMap expressionIdents).filterMap fun i => do
+    let head ← i.getId.components.head?
+    let name := head.toString (escape := false)
+    if bound.contains name then none else some (name, i)
 
 private def shapeOf (d : Syntax) (calls : Array Syntax) : Shape :=
   let k := d.getKind
@@ -101,6 +159,9 @@ private def shapeOf (d : Syntax) (calls : Array Syntax) : Shape :=
   else if k == ``saniwaOn then
     .handler (Env.nameOf d[1]) ((d[6].getArgs[1]?.map (·.getSepArgs)).getD #[])
   else if k == ``saniwaGroup then .group (Env.nameOf d[1])
+  else if typeDeclKinds.contains k then .type (Env.declName d)
+  else if valueDeclKinds.contains k then .value (Env.declName d)
+  else if k == ``saniwaState then .state
   else .other
 
 def summarize (d : Syntax) : Summary :=
@@ -108,10 +169,13 @@ def summarize (d : Syntax) : Summary :=
   { decl := d
     shape := shapeOf d (calls.map (·.1))
     calls := calls.map fun (h, mayBeCtor) => ⟨.fn (Env.nameOf h), h, mayBeCtor⟩
-    events := eventRefs d }
+    events := eventRefs d
+    types := typeRefs d
+    values := (valueRefs d).map (·.2) }
 
 def Shape.label? : Shape → Option String
   | .handler e _ => some (Key.handler e).label
+  | .state => some stateBlockLabel
   | s => s.name?
 
 def failedHandlers (failed : List String) : List String :=
@@ -135,6 +199,8 @@ def observe : CommandElabM Seen := do
       | .history => !(Env.historyEvents env).isEmpty
       | .handler e => Env.handles env e
       | .group g => (Env.groupOf env g).isSome
+      | .type n | .value n => env.contains (Env.modelName n)
+      | .state => env.contains (Env.modelName "World")
     isCtor := Env.isCtorName env
     makerOf := fun n => (Env.eventOf env n).map (·.maker) }
 
@@ -187,6 +253,17 @@ private def comingHandlers (q : Queue) : Array String :=
     | .handler event _ => some event
     | _ => none
 
+private def declaredNeeds (s : Summary) : Array Need :=
+  let types : Array Need := s.types.map fun i => { key := .type (Env.nameOf i), ref := i }
+  let values : Array Need := s.values.map fun i =>
+    let name := ((i.getId.components.head?).map (·.toString (escape := false))).getD ""
+    { key := .value name, ref := i, mayBeCtor := true }
+  let state : Array Need := match s.shape with
+    | .transition .. | .invariant .. | .action _ | .handler .. | .group _ | .other =>
+      #[{ key := .state, ref := s.decl }]
+    | .rule _ | .event .. | .history | .type _ | .value _ | .state => #[]
+  types ++ values ++ state
+
 def needs (q : Queue) (seen : Seen) (s : Summary) : Array Need :=
   let events := q.comingEvents
   let makerOf (n : String) := seen.makerOf n <|> (events.find? (·.1 == n)).map (·.2)
@@ -207,8 +284,8 @@ def needs (q : Queue) (seen : Seen) (s : Summary) : Array Need :=
     | .invariant _ (some happened) => #[{ key := .history, ref := happened }]
     | .handler _ unchanged => unchanged.map fun g => { key := .group (Env.nameOf g), ref := g }
     | .transition _ none | .invariant _ none | .action _ | .event .. | .history | .group _
-    | .other => #[]
-  s.calls ++ sealedNeeds ++ own
+    | .type _ | .value _ | .state | .other => #[]
+  s.calls ++ sealedNeeds ++ own ++ declaredNeeds s
 
 private def comingCallee (q : Queue) (s : Summary) (key : Key) : Bool :=
   q.unsettled.any fun shape => shape.provides.contains key &&
@@ -264,6 +341,7 @@ def Stuck.message : Stuck → String
 
 private def target : Key → Key
   | .sealed e | .eventData e => .fn e
+  | .type n | .value n => .fn n
   | k => k
 
 private def ownKeys (shape : Shape) : List Key :=

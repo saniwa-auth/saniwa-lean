@@ -1,4 +1,5 @@
 import Lean
+import Saniwa.Text
 open Lean
 
 namespace Saniwa
@@ -19,11 +20,16 @@ def showTy : Ty → String
   | .bool => "Bool"
   | .int => "Int"
   | .named n => n
-  | .set e => s!"Set {showTy e}"
+  | .set e => s!"Set {grouped e (showTy e)}"
   | .option i => s!"Option {showTy i}"
   | .result o e => s!"{showTy o} or {showTy e}"
-  | .map k v => s!"Map {showTy k} {showTy v}"
+  | .map k v => s!"Map {grouped k (showTy k)} {grouped v (showTy v)}"
   | .outcome o e r _ => s!"{showTy o} or {showTy e} records {r}"
+where
+  grouped (t : Ty) (shown : String) : String :=
+    match t with
+    | .set .. | .option .. | .map .. => s!"({shown})"
+    | _ => shown
 
 def tyJson : Ty → Json
   | .bool => Json.mkObj [("kind", "bool")]
@@ -99,6 +105,8 @@ inductive Expr where
   | ok (i : Info) (value : Expr)
   | error (i : Info) (failure : Expr)
   | raw (i : Info) (name : String) (target : Option Expr)
+  | text (i : Info) (value : String)
+  | const (i : Info) (name : String)
   deriving Inhabited
 
 def Expr.info : Expr → Info
@@ -106,7 +114,7 @@ def Expr.info : Expr → Info
   | .some i .. | .ctor i .. | .record i .. | .update i .. | .field i .. | .mapGet i ..
   | .mapPut i .. | .mapKeys i .. | .contains i .. | .not i .. | .and i .. | .implies i ..
   | .eq i .. | .lt i .. | .add i .. | .forAll i .. | .isSome i .. | .ite i .. | .ok i ..
-  | .error i .. | .raw i .. => i
+  | .error i .. | .raw i .. | .text i .. | .const i .. => i
 
 def Expr.ty (e : Expr) : Ty := e.info.ty
 
@@ -141,12 +149,14 @@ def Expr.mapInfo (f : Info → Info) : Expr → Expr
   | .ok i v => .ok (f i) v
   | .error i v => .error (f i) v
   | .raw i n t => .raw (f i) n t
+  | .text i v => .text (f i) v
+  | .const i n => .const (f i) n
 
 def Expr.parenthesized (outer : Syntax) (e : Expr) : Expr :=
   e.mapInfo fun i => { i with outer }
 
 def Expr.children : Expr → Array Expr
-  | .var .. | .state .. | .happened .. | .bool .. | .none .. => #[]
+  | .var .. | .state .. | .happened .. | .bool .. | .none .. | .text .. | .const .. => #[]
   | .extern _ _ args | .call _ _ args => args
   | .some _ v | .mapKeys _ v | .not _ v | .ok _ v | .error _ v | .field _ v _ => #[v]
   | .ctor _ _ _ p => p.toArray
@@ -350,6 +360,38 @@ structure ActionDecl where
   usesHistory : Bool
   deriving Inhabited
 
+inductive TypeShape where
+  | identifier
+  | text (charset : Option Text.Charset) (length : Option (Nat × Nat)) (uri : Bool)
+  | enum (cases : List String)
+  | union (cases : List (String × Option Ty))
+  | record (fields : List (String × Ty))
+  | duration
+  deriving Inhabited
+
+structure TypeDecl where
+  ref : Syntax
+  name : String
+  shape : TypeShape
+  basis : Option String
+  deriving Inhabited
+
+structure ValueDecl where
+  ref : Syntax
+  name : String
+  ty : Ty
+  value : Expr
+  basis : Option String
+  choices : Bool
+  deriving Inhabited
+
+structure StateVar where
+  ref : Syntax
+  name : String
+  ty : Ty
+  initial : Option Expr
+  deriving Inhabited
+
 inductive Decl where
   | rule (d : RuleDecl)
   | transition (d : TransitionDecl)
@@ -362,6 +404,9 @@ inductive Decl where
   | group (name : String) (vars : List String)
   | on (ref : Syntax) (event : String) (binder : Binder) (body : Array Stmt)
       (unchanged : List String)
+  | typeDecl (d : TypeDecl)
+  | valueDecl (d : ValueDecl)
+  | state (ref : Syntax) (vars : Array StateVar)
   deriving Inhabited
 
 def Decl.stmts : Decl → Array Stmt
@@ -369,6 +414,7 @@ def Decl.stmts : Decl → Array Stmt
   | .action d => Stmt.nested d.body
   | .on _ _ _ body _ => Stmt.nested body
   | .rule .. | .invariant .. | .claim .. | .event .. | .history .. | .group .. => #[]
+  | .typeDecl .. | .valueDecl .. | .state .. => #[]
 
 def Decl.roots (d : Decl) : Array Expr :=
   let own : Array Expr := match d with
@@ -379,6 +425,9 @@ def Decl.roots (d : Decl) : Array Expr :=
     | .invariant _ _ _ formula _ => #[formula]
     | .claim _ _ _ _ _ premise conclusion => premise.exprs ++ conclusion.exprs
     | .event .. | .history .. | .group .. | .on .. => #[]
+    | .typeDecl .. => #[]
+    | .valueDecl v => #[v.value]
+    | .state _ vars => vars.filterMap (·.initial)
   own ++ d.stmts.flatMap Stmt.exprs
 
 def Decl.exprs (d : Decl) : Array Expr := d.roots.flatMap Expr.subexprs

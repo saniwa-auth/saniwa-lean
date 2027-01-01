@@ -33,7 +33,8 @@ private def errorAt (ictx : InputContext) (pos : String.Pos.Raw) (msg : String) 
 
 private def headWords : List String :=
   ["rule", "basis", "claim", "transition", "action", "attacker", "invariant", "event", "history",
-    "group", "on"]
+    "group", "on", "identifier", "text", "enum", "union", "record", "duration", "const",
+    "choices", "state"]
 
 private def wordsOf (s : String) : List String :=
   (s.splitToList Char.isWhitespace).filter (!·.isEmpty)
@@ -50,6 +51,7 @@ private def brokenName (source : String) : Option String :=
   let first := (wordsOf text).headD ""
   let rest := (text.drop first.length).toString
   if first == "basis" || first == "claim" then none
+  else if first == "state" then some stateBlockLabel
   else if first == "on" then (leadingName rest).map fun event => (Deps.Key.handler event).label
   else if first == "attacker" then
     leadingName (rest.trimAsciiStart.drop "action".length).toString

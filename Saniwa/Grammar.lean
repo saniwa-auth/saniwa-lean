@@ -29,8 +29,9 @@ syntax:65 sx:65 " + " sx:66 : sx
 declare_syntax_cat saniwaTy (behavior := both)
 syntax (name := tyNamed) ident : saniwaTy
 syntax (name := tyOption) (priority := high) &"Option " saniwaTy : saniwaTy
-syntax (name := tySet) (priority := high) &"Set " ident : saniwaTy
-syntax (name := tyMap) (priority := high) &"Map " ident ident : saniwaTy
+syntax (name := tySet) (priority := high) &"Set " saniwaTy : saniwaTy
+syntax (name := tyMap) (priority := high) &"Map " saniwaTy saniwaTy : saniwaTy
+syntax (name := tyParen) "(" saniwaTy ")" : saniwaTy
 syntax saniwaBinder := "(" ident " : " saniwaTy ("where " sx)? ")"
 
 syntax saniwaElse := notFollowedBy(&"require" <|> &"ok") ident

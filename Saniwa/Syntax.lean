@@ -36,8 +36,8 @@ def claimName (d : Syntax) : String := d[1].isStrLit?.getD ""
 def claimRoot (title : String) : Name := .str `Claim title
 
 def isNamed (d : Syntax) : Bool :=
-  ![``saniwaBasisDecl, ``saniwaClaim, ``saniwaHistory, ``saniwaGroup, ``saniwaOn].contains
-    d.getKind
+  ![``saniwaBasisDecl, ``saniwaClaim, ``saniwaHistory, ``saniwaGroup, ``saniwaOn,
+    ``saniwaState].contains d.getKind
 
 partial def nodesOf (stx : Syntax) (p : Syntax → Bool) : Array Syntax :=
   let here := if p stx then #[stx] else #[]
@@ -79,7 +79,8 @@ def elabBasisDecl (d : Syntax) : CommandElabM Unit := do
   addEntry (.basis id (Json.mkObj [("id", id), ("title", title), ("basis", Json.arr items)]))
 
 def ready (d : Syntax) : CommandElabM Bool := do
-  let core ← ToCore.decl d (Deps.failedHandlers (← getLocal).failed)
+  let failed := (← getLocal).failed
+  let core ← ToCore.decl d (Deps.failedHandlers failed) (failed := failed)
   let done ← Emit.decl core
   if done then Env.register core
   return done
@@ -136,11 +137,14 @@ def admit (d : Syntax) : CommandElabM Unit := do
     let name := declName d
     let ref := nameIdent d
     if ref.getId.components.length != 1 then throwErrorAt ref "a name cannot contain \".\""
-    if env.contains (modelName name) || builtins.contains name then
+    let declared := (Env.typeDeclOf env name).isSome || (Env.valueOf env name).isSome
+    let usesProvided := d.getKind == ``saniwaDuration && name == "Duration"
+    if !declared && !usesProvided &&
+        (env.contains (modelName name) || builtins.contains name) then
       throwErrorAt ref s!"{name} cannot be used, because it is the name of a provided definition"
     let l ← getLocal
-    if l.queue.isPendingName name || l.reserved.contains name || env.contains (subjectName name) ||
-        (Env.eventOf env name).isSome then
+    if declared || l.queue.isPendingName name || l.reserved.contains name ||
+        env.contains (subjectName name) || (Env.eventOf env name).isSome then
       throwErrorAt ref s!"duplicate name: {name}"
   else if d.getKind == ``saniwaClaim && env.contains (claimRoot (claimName d)) then
     throwErrorAt d[1] "duplicate claim title"
@@ -226,6 +230,7 @@ def markUnparsed (name : Option String) : CommandElabM Unit :=
   if d.hasMissing then
     markUnparsed <|
       if isNamed d && (nameIdent d).isIdent then some (declName d)
+      else if d.getKind == ``saniwaState then some stateBlockLabel
       else if d.getKind == ``saniwaOn && d[1].isIdent then some (Deps.Key.handler (nameOf d[1])).label
       else none
   else submit (← announce #[d]) d
@@ -284,6 +289,9 @@ elab "#saniwa_ir " path:str : command => do
     unless missing.isEmpty do
       throwError "{refusal}, because no basis is declared for: {", ".intercalate missing}"
     IO.FS.writeFile path.getString resolved.pretty
+    let omitted := Ir.omitted (Env.coreDecls env)
+    unless omitted.isEmpty do
+      logInfo s!"the intermediate representation does not include these declarations: {", ".intercalate omitted}"
 
 private def reachableTheorems (env : Environment) : List TheoremVal :=
   let imported := (env.header.moduleNames.zip env.header.moduleData).toList.flatMap

@@ -1,5 +1,6 @@
 import Saniwa.State
 import Saniwa.Grammar
+import Saniwa.Vocabulary.Grammar
 import Saniwa.Prelude
 import Saniwa.Obligation
 import Saniwa.Outcome
@@ -136,6 +137,12 @@ def handles (env : Environment) (event : String) : Bool := (registry env).handle
 def groupOf (env : Environment) (n : String) : Option (List String) := (registry env).groups[n]?
 
 def clashes (env : Environment) : List String := (registry env).clashes.toList
+
+def typeDeclOf (env : Environment) (n : String) : Option Core.TypeDecl := (registry env).types[n]?
+
+def valueOf (env : Environment) (n : String) : Option Core.ValueDecl := (registry env).values[n]?
+
+def hasStateBlock (env : Environment) : Bool := (registry env).stateDeclared
 
 def recordFields (env : Environment) (n : String) : Option (List (String × Ty)) :=
   ((eventOf env n).map (·.fields)) <|> fieldsOf env n
