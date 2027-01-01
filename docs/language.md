@@ -249,6 +249,12 @@ The results are as follows.
 
 ## JSON output
 
-The `#saniwa_ir` command takes a path as a string and writes a JSON file there. The file has three arrays: `fns` for rules, `actions` for actions, and `invariants` for invariants. The steps of a transition appear inside each action that runs it. The content of a basis is embedded where the model refers to it.
+The `#saniwa_model` command writes a model in the `saniwa.ir` format, which [Intermediate representation](ir.md) defines. [Writing a model](ir.md#writing-a-model) describes the command.
 
-This JSON is different from the `saniwa.ir` format that [Intermediate representation](ir.md) defines. It has no `format` or `version` key, and its key names and node kinds differ. [Limitations](limitations.md) lists the models that the command rejects and what the output leaves out.
+```lean
+#saniwa_model "lending.json"
+```
+
+The older `#saniwa_ir` command takes a path as a string and writes a JSON file there. The file has three arrays: `fns` for rules, `actions` for actions, and `invariants` for invariants. The steps of a transition appear inside each action that runs it. The content of a basis is embedded where the model refers to it.
+
+This JSON is different from the `saniwa.ir` format. It has no `format` or `version` key, and its key names and node kinds differ. [Limitations](limitations.md) lists the models that the command rejects and what the output leaves out.

@@ -40,7 +40,7 @@ Except when `m[k]` is the whole value of a `let`, as in `let x = m[k]`, reading 
 - A model can have only one `history` declaration.
 - `match` and `is` cannot handle a constructor that carries more than one value.
 - Only a `transition` or an `action` can use `match` on the result of a rule with `records`. Such a `match` cannot use the `error` form, and lists every case of the failure type.
-- A `match` cannot handle a result whose failure type has a case named `ok` or `error`.
+- A `match` cannot handle a result whose failure type has a case named `ok` or `error`. A `match` on the result of a rule with `records` rejects only `ok`.
 - Keys of a map literal that are written differently but have the same value are not detected as duplicates. The later value is used.
 
 ## Checks
@@ -76,6 +76,27 @@ saniwa-lean does not compare a quote with the original document. The value of `v
 
 ## Output
 
+### Models that `#saniwa_model` rejects
+
+The command writes nothing for a model with any of the following.
+
+- A type, a constant, an external function or `World` that is written in Lean
+- The type name `Duration` without a `duration` declaration
+- A basis or a design decision that refers to an ID without a `requirement` or `design_decision` declaration
+- A mark that refers to a basis that is not declared
+- A non-empty string of a `text` type with the `uri` condition
+- A map literal whose keys may be equal
+- `m[k]` on a map of events, outside a `let`
+- A length bound above `9007199254740991`
+- A type and an event with the same name
+- A syntax error above the command
+- A declaration that has an error, including a claim or a source declaration
+- A `load_model` command that fails
+- A declaration that is still waiting for another one
+- The same name declared in two modules
+
+The check for syntax errors has two known problems with syntax that the file itself defines. [Intermediate representation](ir.md#writing-a-model) describes them.
+
 ### Models that `#saniwa_ir` rejects
 
 The command fails for a model with any of the following.
@@ -90,7 +111,7 @@ The command fails for a model with any of the following.
 - A rule, action or invariant that uses a `const` or `choices` declaration or a string literal. This includes a use in a transition that the action runs.
 - An `actor`, `document`, `requirement` or `design_decision` declaration
 
-### What the output leaves out
+### What the output of `#saniwa_ir` leaves out
 
 - Claims
 - `event`, `on`, `history` and `group` declarations
@@ -104,5 +125,5 @@ When the command writes the file, it prints a list of omitted declarations. The 
 
 ### The intermediate representation
 
-- Nothing converts a model into the format that [Intermediate representation](ir.md) defines. `Saniwa/Ir/` has the types of that format, a JSON reader and writer, and a checker for references, dates and string values.
+- [`#saniwa_model`](ir.md#writing-a-model) writes a model in the format that [Intermediate representation](ir.md) defines. A model cannot declare settings, deployment parameters or counterexamples yet.
 - The format has version `0`. It can change without a new version number.

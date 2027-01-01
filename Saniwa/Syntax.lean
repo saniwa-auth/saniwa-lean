@@ -3,7 +3,9 @@ import Saniwa.Deps
 import Saniwa.ToCore
 import Saniwa.Emit
 import Saniwa.Ir
+import Saniwa.Ir.Lower
 import Saniwa.ToCore.Sources
+import Saniwa.SourceCheck
 open Lean Elab Command Parser
 
 namespace Saniwa
@@ -19,6 +21,7 @@ structure Local where
   reserved : List String := []
   used : List String := []
   variables : List (String × String) := []
+  broken : Bool := false
   deriving Inhabited
 
 initialize localExt : EnvExtension Local ← registerEnvExtension (pure {})
@@ -232,9 +235,11 @@ def separately (load : CommandElabM Local) : CommandElabM Unit := do
   try
     let inner ← load
     modifyLocal fun _ =>
-      { outer with failed := inner.failed, used := inner.marks.toList.map (·.1) ++ outer.used }
+      { outer with
+        failed := inner.failed, broken := outer.broken || inner.broken
+        used := inner.marks.toList.map (·.1) ++ outer.used }
   catch e =>
-    modifyLocal fun _ => outer
+    modifyLocal fun _ => { outer with broken := true }
     throw e
   reportClashes
   drain
@@ -242,17 +247,26 @@ def separately (load : CommandElabM Local) : CommandElabM Unit := do
 syntax (name := saniwaCommand) saniwaDecl : command
 
 def markUnparsed (name : Option String) : CommandElabM Unit :=
-  modifyLocal fun l => { l with unparsed := true, failed := name.toList ++ l.failed }
+  modifyLocal fun l =>
+    { l with unparsed := true, broken := true, failed := name.toList ++ l.failed }
+
+def markBroken : CommandElabM Unit := do
+  if (← get).messages.hasErrors then modifyLocal fun l => { l with broken := true }
 
 @[command_elab saniwaCommand] def elabSaniwa : CommandElab := fun stx => do
   let d := stx[0]
-  if d.hasMissing then
-    markUnparsed <|
-      if isNamed d && (nameIdent d).isIdent then some (declName d)
-      else if d.getKind == ``saniwaState then some stateBlockLabel
-      else if d.getKind == ``saniwaOn && d[1].isIdent then some (Deps.Key.handler (nameOf d[1])).label
-      else none
-  else submit (← announce #[d]) d
+  try
+    if d.hasMissing then
+      markUnparsed <|
+        if isNamed d && (nameIdent d).isIdent then some (declName d)
+        else if d.getKind == ``saniwaState then some stateBlockLabel
+        else if d.getKind == ``saniwaOn && d[1].isIdent then some (Deps.Key.handler (nameOf d[1])).label
+        else none
+    else submit (← announce #[d]) d
+  catch e =>
+    modifyLocal fun l => { l with broken := true }
+    throw e
+  markBroken
 
 initialize addLinter {
   name := `saniwaFinish
@@ -311,6 +325,26 @@ elab "#saniwa_ir " path:str : command => do
     let omitted := Ir.omitted (Env.coreDecls env)
     unless omitted.isEmpty do
       logInfo s!"the intermediate representation does not include these declarations: {", ".intercalate omitted}"
+
+elab "#saniwa_model " path:str : command => do
+  let refusal := "the model cannot be written"
+  if ← SourceCheck.syntaxErrorAbove then
+    throwError "{refusal}, because the file has a syntax error above this command"
+  requireNothingWaiting refusal
+  let failed := (← getLocal).failed.reverse.eraseDups
+  unless failed.isEmpty do
+    throwError "{refusal}, because these declarations have errors: {", ".intercalate failed}"
+  if (← getLocal).broken then throwError "{refusal}, because an earlier part of the file has an error"
+  for (event, ref, maker) in ← unsealed (← getLocal) do
+    throwError "{refusal}, because {noMaker event ref maker}"
+  let env ← getEnv
+  if let message :: _ := Env.clashes env then throwError "{refusal}, because of a {message}"
+  match Ir.Lower.model (registry env).bases.toList (Env.coreDecls env).toArray with
+  | .error reason => throwError "{refusal}, because {reason}"
+  | .ok model =>
+    match Ir.Lower.serialize model with
+    | .error reason => throwError "{refusal}, because of an {reason}"
+    | .ok text => IO.FS.writeFile path.getString text
 
 private def reachableTheorems (env : Environment) : List TheoremVal :=
   let imported := (env.header.moduleNames.zip env.header.moduleData).toList.flatMap

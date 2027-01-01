@@ -204,6 +204,9 @@ where
       | .result o e => resultCases st[1] o e written
       | .outcome o (.named e) r fs => do
         let cs ← unitCases e
+        if cs.any (·.1 == "ok") then
+          throwErrorAt st[1]
+            s!"{Core.showTy scrutinee.ty} cannot be matched on, because {e} has a case named ok"
         pure (("ok", some o) ::
           cs.map fun (c, payload) => (c, if fs.contains c then some (Ty.named r) else payload),
           some e)

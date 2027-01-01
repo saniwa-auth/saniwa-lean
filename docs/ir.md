@@ -10,6 +10,48 @@ The Lean types in `Saniwa/Ir/Types.lean` are the normative definition of the sha
 
 The `format` key is always `"saniwa.ir"`. The `version` key is `0` while the format is incomplete. A version `0` document can change shape without a new version number.
 
+## Writing a model
+
+The command `#saniwa_model` writes one document for the declarations above it, including the declarations of imported modules. Put the command at the end of the file. Only declarations in the syntax of saniwa-lean are part of the model. A definition in ordinary Lean, such as a `structure`, is not.
+
+```text
+import Saniwa.Load
+
+load_model "Lending.lean"
+
+#saniwa_model "lending.json"
+```
+
+The `parameters`, `settings`, and `counterexamples` arrays are empty, because a model cannot declare these yet. The bases are sorted by ID. The other arrays keep the order in which saniwa processes the declarations. A local name that a declaration uses twice gets a suffix such as `_2`.
+
+Before it writes the file, the command reads the text back and runs the reference check. An error from these two steps is a defect of saniwa and not of your model, and the message says so.
+
+The command writes nothing, and names each declaration and the reason, in the following cases.
+
+- A declaration refers to a type, a constant, an external function, or `World` that is written in Lean.
+- A declaration names the type `Duration`, and the model has no `duration` declaration.
+- A basis or a design decision refers to an ID that has no `requirement` or `design_decision` declaration. `register_requirement_ids` and `register_decision_ids` do not declare an ID.
+- A non-empty string is a value of a text type with the condition `uri`. saniwa cannot check the URI syntax.
+- A map literal has keys that may be equal. The command accepts two keys only when it can tell that they differ. It compares literal values, constants, cases, record fields, sets, and maps. It does not evaluate calls or operators.
+- `m[k]` reads a map of events outside a `let` statement, because an event has no missing value.
+- A text type has a length bound above `9007199254740991`.
+- A type and an event have the same name.
+
+The command also writes nothing in the following cases.
+
+- The file has a syntax error above the command. A misspelled first word of a declaration is such an error.
+- An earlier declaration or `load_model` has an error.
+- A declaration is still waiting for another one.
+- Two modules declare the same name.
+
+The check for syntax errors has two known problems. Both need syntax that the file itself defines with `local` or `scoped`, or with a command such as `syntax` or `macro`.
+
+- The command can miss a declaration that Lean skipped. This happens when the declaration uses the syntax before it is available, and the next command makes it available. Lean still reports the syntax error. Do not use the JSON of a file for which Lean reports an error.
+- The command can refuse a correct file. This happens when a command contains `#guard_msgs` and uses local syntax, and the next command ends the scope of that syntax.
+- A mark refers to a basis that is not declared.
+
+A custom elaborator can run the command from inside a term. saniwa then does not receive the syntax errors that Lean found, so it parses the file above again. This can refuse a correct file that uses local or scoped syntax. Write the command directly in the file to avoid this.
+
 ## Reading a document
 
 A reader must be strict. A reader must reject a document in each of the following cases, and should report the location of the problem.

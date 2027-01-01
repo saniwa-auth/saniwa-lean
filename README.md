@@ -16,6 +16,7 @@ Available now:
 - Declaring source documents, requirements and design decisions, and linking rules to them
 - Generating Lean definitions from a model
 - Checking which claims have a proof
+- Writing a model as JSON in the [intermediate representation](docs/ir.md) with `#saniwa_model`
 
 Not available:
 
