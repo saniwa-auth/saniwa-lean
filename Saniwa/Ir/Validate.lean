@@ -38,6 +38,42 @@ private def entries {α : Type} (path key : String) (name : α → String) (item
   items.zipIdx.map fun (x, i) =>
     (if key.isEmpty then s!"{path}[{i}]" else s!"{path}[{i}].{key}", name x)
 
+private def isControl (c : Char) : Bool := c.val ≤ 0x1F || (0x7F ≤ c.val && c.val ≤ 0x9F)
+
+private def allows : Charset → Char → Bool
+  | .ascii, c => 0x20 ≤ c.val && c.val ≤ 0x7E
+  | .base64url, c => c.isAlphanum || "-_".toList.contains c
+  | .unreserved, c => c.isAlphanum || "-._~".toList.contains c
+  | .text, c => !isControl c
+  | .multilineText, c => !isControl c || "\t\n\r".toList.contains c
+
+private def textValue (path type value : String) (charset : Option Charset)
+    (length : Option LengthRange) : M Unit := do
+  ensure (charset.all fun c => value.toList.all (allows c)) path
+    s!"the value has a character outside the charset of \"{type}\""
+  ensure (length.all fun l => l.min ≤ value.length && value.length ≤ l.max) path
+    s!"the value has a length outside the range of \"{type}\""
+
+private def decimal (digits : List Char) : Option Nat :=
+  if digits.all Char.isDigit then
+    some (digits.foldl (fun n c => 10 * n + (c.toNat - '0'.toNat)) 0)
+  else none
+
+private def daysInMonth (year month : Nat) : Nat :=
+  match month with
+  | 2 => if year % 4 == 0 && (year % 100 != 0 || year % 400 == 0) then 29 else 28
+  | 4 | 6 | 9 | 11 => 30
+  | _ => 31
+
+private def isFullDate (date : String) : Bool :=
+  match date.toList with
+  | [y₁, y₂, y₃, y₄, '-', m₁, m₂, '-', d₁, d₂] =>
+    match decimal [y₁, y₂, y₃, y₄], decimal [m₁, m₂], decimal [d₁, d₂] with
+    | some year, some month, some day =>
+      1 ≤ month && month ≤ 12 && 1 ≤ day && day ≤ daysInMonth year month
+    | _, _, _ => false
+  | _ => false
+
 private def newDeclaration : M Unit := modify fun s => { s with bound := [] }
 
 private def bindLocal (path name : String) : M Unit := do
@@ -225,11 +261,12 @@ private partial def expr (cx : Context) (path : String) (e : Expr) : M Unit := d
   | .bool _ => pure ()
   | .int v =>
     ensure (v.natAbs ≤ maxInt) s!"{path}.value" "the integer is outside the supported range"
-  | .text t _ =>
-    let textual := match (findType m t).map TypeDecl.shape with
-      | some .identifier | some (.text ..) => true
-      | _ => false
-    ensure textual s!"{path}.type" s!"\"{t}\" is not an identifier type or a text type"
+  | .text t v =>
+    match (findType m t).map TypeDecl.shape with
+    | some .identifier => pure ()
+    | some (.text charset length _) =>
+      unless v.isEmpty do textValue s!"{path}.value" t v charset length
+    | _ => report s!"{path}.type" s!"\"{t}\" is not an identifier type or a text type"
   | .duration s =>
     ensure (s ≤ maxInt) s!"{path}.seconds" "the integer is outside the supported range"
   | .none t => type "inner" t
@@ -447,6 +484,8 @@ private def sources (m : Model) : M Unit := do
   unique "requirement" (entries "$.requirements" "id" (·.id) m.requirements)
   unique "design decision" (entries "$.designDecisions" "id" (·.id) m.designDecisions)
   unique "basis" (entries "$.bases" "id" (·.id) m.bases)
+  each "$.documents" m.documents fun path d =>
+    ensure (isFullDate d.date) s!"{path}.date" s!"\"{d.date}\" is not a date in the form YYYY-MM-DD"
   each "$.requirements" m.requirements fun path r => do
     match m.documents.find? (·.id == r.document) with
     | none => report s!"{path}.document" s!"unknown document \"{r.document}\""
@@ -502,6 +541,9 @@ private def vocabulary (m : Model) : M Unit := do
       unique "field" (entries s!"{path}.fields" "name" (·.name) fields)
       each s!"{path}.fields" fields fun p f => ty m s!"{p}.ty" f.ty
     closedDeclaration m s!"{path}.missing" t.missing
+    if t.shape matches .identifier | .text .. then
+      ensure (t.missing == .text t.name "") s!"{path}.missing"
+        s!"the missing value of \"{t.name}\" must be the empty string of that type"
     optionalBasis m path t.basis
   each "$.externals" m.externals fun path x => do
     newDeclaration

@@ -4,11 +4,11 @@
 
 The intermediate representation (IR) is a JSON document that describes one model. A model is a state machine together with the sources that justify its behavior. A reader can implement a code generator or a checker from this page without reading Lean.
 
-The Lean types in `Saniwa/Ir/Types.lean` are the normative definition of the shape. `Saniwa/Ir/Json.lean` writes and reads the JSON. `Saniwa/Ir/Validate.lean` checks references.
+The Lean types in `Saniwa/Ir/Types.lean` are the normative definition of the shape. `Saniwa/Ir/Json.lean` writes and reads the JSON. `Saniwa/Ir/Validate.lean` checks references, document dates, and the values of string literals.
 
 ## Status
 
-The `format` key is always `"saniwa.ir"`. The `version` key is `0` while the format is incomplete. A version `0` document can change shape without a new version number. See [Points that version 0 leaves open](#points-that-version-0-leaves-open).
+The `format` key is always `"saniwa.ir"`. The `version` key is `0` while the format is incomplete. A version `0` document can change shape without a new version number.
 
 ## Reading a document
 
@@ -22,7 +22,7 @@ A reader must be strict. A reader must reject a document in each of the followin
 - A value has the wrong JSON type. `null` is never a valid value.
 - An integer has a fraction, or its magnitude exceeds `9007199254740991`.
 
-The Lean reader reports a location as a path such as `$.functions[0].body.left`, and it stops at the first reading error. The reference check in `Validate.lean` is a separate step. It returns every reference error. A reader must run both steps before it relies on a document.
+The Lean reader reports a location as a path such as `$.functions[0].body.left`, and it stops at the first reading error. The reference check in `Validate.lean` is a separate step. It checks references, document dates, and the values of string literals, and it returns every error that it finds. A reader must run both steps before it relies on a document.
 
 ## How a model behaves
 
@@ -69,7 +69,11 @@ A map can lack a key. The IR has two different reads.
 
 A `let` binding whose value is a `mapGet` expression uses the total read.
 
-The missing value of a declared type is its `missing` expression. The missing values of the built-in types are as follows.
+The missing value of a declared type is its `missing` expression. The `missing` expression of an identifier type or a text type is the `text` literal of that type with an empty value.
+
+The empty string stands for "no value". A `text` literal with an empty value is exempt from the `charset`, `length`, and `uri` restrictions of its type. A value that an implementation receives from outside is not exempt, even when it is empty. An empty string from outside is therefore invalid for a type whose minimum length is at least 1, and for a type with `uri` set to `true`.
+
+The missing values of the built-in types are as follows.
 
 - `int` gives `0`.
 - `bool` gives `false`.
@@ -291,7 +295,7 @@ Claims and `requires` conditions use propositions.
 
 ### Documents, actors, requirements, and design decisions
 
-- Document: `{"id":String,"title":String,"version":String,"date":String,"status":String,"url":String,"keywords"?:{"section":String,"statement":String}}`. `status` is `standard` for a published standard and `draft` for a draft. The version of a draft includes its draft number. `keywords` locates and quotes the text that defines the requirement keywords.
+- Document: `{"id":String,"title":String,"version":String,"date":String,"status":String,"url":String,"keywords"?:{"section":String,"statement":String}}`. `date` is a `full-date` of RFC 3339, in the form `YYYY-MM-DD`, and it names a day that exists. `status` is `standard` for a published standard and `draft` for a draft. The version of a draft includes its draft number. `keywords` locates and quotes the text that defines the requirement keywords.
 - Actor: `{"name":String,"title":String}`.
 - Requirement: `{"id":String,"title":String,"document":String,"section":String,"level":String,"under"?:String,"subject":Subject,"condition":String,"quote":String,"verified":Boolean}`. The ID starts with the document ID and `/`. `verified` states whether the quote was compared with the document.
 - Design decision: `{"id":String,"summary":String,"reason":String,"relates":[String]}`. `relates` lists requirement IDs.
@@ -324,11 +328,19 @@ A type declaration has `kind`, `name`, `missing`, and `basis?`. The other keys d
 - `record`: `fields` is `[{"name":String,"ty":T}]`.
 - `duration`: a non-negative number of seconds.
 
-A `charset` is one of the following values.
+A `charset` is one of the following values. A value satisfies a charset when every character of the value belongs to it.
 
-- `base64url`: the URL-safe alphabet of RFC 4648, section 5.
+- `base64url`: the URL-safe alphabet of RFC 4648, section 5. The padding character `=` does not belong to it.
 - `unreserved`: the unreserved characters of RFC 3986.
-- `ascii`, `text`, `multilineText`: see [Points that version 0 leaves open](#points-that-version-0-leaves-open).
+- `ascii`: the printable ASCII characters from U+0020 to U+007E, including the space.
+- `text`: every Unicode scalar value except the control characters U+0000 to U+001F and U+007F to U+009F.
+- `multilineText`: the characters of `text`, and also TAB (U+0009), LF (U+000A), and CR (U+000D).
+
+A `length` counts the Unicode scalar values of a value, as `String.length` does in Lean. It does not count UTF-16 code units or bytes. A reader must not normalize a value before it checks the value.
+
+A value of a type with `uri` set to `true` follows the `URI` syntax rule of RFC 3986, section 3. The scheme is required, so a relative reference is not a valid value. The syntax allows a fragment. A model states any further restriction, such as a ban on fragments, in its own rules.
+
+The `charset`, `length`, and `uri` restrictions do not apply to a `text` literal with an empty value. They do apply to an empty string that an implementation receives from outside, as [Missing map keys](#missing-map-keys) describes.
 
 ### Externals, constants, choices, and parameters
 
@@ -414,6 +426,9 @@ A valid document satisfies all of the following rules. The Lean reference check 
 - Each construct appears only where this page allows it.
 - A text type has a minimum length that does not exceed its maximum length.
 - The `under` chain of a requirement stays in one document and has no cycle.
+- The `date` of a document is a day that exists, in the form `YYYY-MM-DD`.
+- The `missing` expression of an identifier type or a text type is the `text` literal of that type with an empty value.
+- A `text` literal of a text type satisfies the `charset` and the `length` of the type, unless its value is empty.
 
 The reference check does not check the types of expressions. It also does not check the following producer obligations.
 
@@ -422,10 +437,4 @@ The reference check does not check the types of expressions. It also does not ch
 - Functions, transitions, and constants have no cycles.
 - `requires` conditions hold at every internal call.
 - A `mapLit` has distinct keys.
-
-## Points that version 0 leaves open
-
-- The character sets `ascii`, `text`, and `multilineText` have no exact definition.
-- The unit of `length` is not fixed for characters outside ASCII.
-- `uri` does not name the URI syntax that a value must follow.
-- Dates are strings without a fixed format.
+- A `text` literal of a type with `uri` set to `true` follows the URI syntax, unless its value is empty.

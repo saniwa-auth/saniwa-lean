@@ -58,11 +58,11 @@ private def fn (name summary : String) (params : List FunctionParam) (returns : 
 
 private def documents : List Document :=
   [{ id := "locker-handbook", title := "Parcel Locker Operator Handbook", version := "3",
-     date := "2026-04", status := .standard, url := "https://example.org/locker-handbook",
+     date := "2026-04-01", status := .standard, url := "https://example.org/locker-handbook",
      keywords := some
        { «section» := "1.2", statement := "are to be interpreted as described in RFC 2119" } },
    { id := "pickup-guide", title := "Courier Pickup Guide", version := "draft-02",
-     date := "2026-09", status := .draft, url := "https://example.org/pickup-guide-02",
+     date := "2026-09-01", status := .draft, url := "https://example.org/pickup-guide-02",
      keywords := none }]
 
 private def actors : List Actor :=

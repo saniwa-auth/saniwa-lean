@@ -227,6 +227,48 @@ private def body (function : Nat) (e : Expr) (message : String) (key : String :=
 
 private def missingType : Json := Encode.ty (.named "Missing")
 
+private def dated (date : String) : Case :=
+  { target := "documents.0", change := set "date" date, path := "$.documents[0].date",
+    message := s!"\"{date}\" is not a date in the form YYYY-MM-DD" }
+
+private def literal (charset : Charset) (value : String) : Json → Json :=
+  changed "types.3" (set "charset" charset.name) ∘
+    changed "actions.0.binds.1.from.items.0" (set "value" value)
+
+private def outsideCharset (charset : Charset) (value : String) : Case :=
+  { target := "", change := literal charset value,
+    path := "$.actions[0].binds[1].from.items[0].value",
+    message := "the value has a character outside the charset of \"PickupCode\"" }
+
+private def outsideLength (value : String) : Case :=
+  { target := "", change := literal .text value,
+    path := "$.actions[0].binds[1].from.items[0].value",
+    message := "the value has a length outside the range of \"PickupCode\"" }
+
+private def misdated : List Case :=
+  ["2026-04", "2026/04/01", "2026-4-01", "2026-04-01T00:00:00Z", "+026-04-01", "2026-02-30",
+    "2026-04-31", "2027-02-29", "2100-02-29", "2026-13-01", "2026-00-01", "2026-04-00"].map dated
+
+private def misspelled : List Case :=
+  ["abcde=", "abcde+", "abcde/", "abcde.", "abcde~", "abcdeé"].map (outsideCharset .base64url) ++
+  ["abcde=", "abcde+", "abcde "].map (outsideCharset .unreserved) ++
+  ["abcde\x1f", "abcde\x7f", "abcde\t", "abcdeé"].map (outsideCharset .ascii) ++
+  ["abcde\x00", "abcde\x1f", "abcde\x7f", "abcde\u009f", "abcde\t", "abcde\n", "abcde\r"].map
+    (outsideCharset .text) ++
+  ["abcde\x00", "abcde\x0b", "abcde\x1f", "abcde\x7f", "abcde\u009f"].map
+    (outsideCharset .multilineText) ++
+  ["abcde", "abcdefghijklm", "😀😀😀😀😀"].map outsideLength
+
+private def filled (type : Nat) (name key value : String) : Case :=
+  { target := s!"types.{type}.missing", change := set key value, path := s!"$.types[{type}].missing",
+    message := s!"the missing value of \"{name}\" must be the empty string of that type" }
+
+private def nonEmptyMissing : List Case :=
+  [filled 3 "PickupCode" "value" "000000",
+   filled 5 "LabelText" "value" "-",
+   filled 0 "LockerId" "value" "L1",
+   filled 0 "LockerId" "type" "CourierId"]
+
 private def broken : List Case :=
   [body 0 (.«local» "nobody") "unbound local \"nobody\"" ".name",
    body 0 (.state "nothing") "unknown state variable \"nothing\"" ".name",
@@ -567,12 +609,33 @@ private def issuesOf (target : String) (change : Json → Json) : IO (List Issue
 
 #eval show IO Unit from do
   let mut missed : List String := []
-  for c in broken ++ duplicated ++ repeated do
+  for c in broken ++ misdated ++ misspelled ++ nonEmptyMissing ++ duplicated ++ repeated do
     let issues ← issuesOf c.target c.change
     unless issues.contains { path := c.path, message := c.message } do
       missed := missed ++
         [s!"expected {c.path}: {c.message}, got [{"; ".intercalate (issues.map toString)}]"]
   unless missed.isEmpty do throw <| IO.userError ("\n".intercalate missed)
+
+private def allowed : List (String × (Json → Json)) :=
+  [("documents.0", set "date" "2028-02-29"),
+   ("documents.0", set "date" "2000-02-29"),
+   ("documents.0", set "date" "2026-12-31"),
+   ("", literal .base64url ""),
+   ("", literal .base64url "AZaz09-_"),
+   ("", literal .unreserved "AZaz09-._~"),
+   ("", literal .ascii " !az}~"),
+   ("", literal .text " ~\u00a0é😀\uffff"),
+   ("", literal .multilineText "\t\n\r ~é😀"),
+   ("", literal .text "abcdef"),
+   ("", literal .text "abcdefghijkl"),
+   ("", literal .text "😀😀😀😀😀😀😀😀😀😀😀😀"),
+   ("choices.1.value.items.0", set "value" "\n=")]
+
+#eval show IO Unit from do
+  for (target, change) in allowed do
+    let issues ← issuesOf target change
+    unless issues.isEmpty do
+      throw <| IO.userError s!"{target}: {"; ".intercalate (issues.map toString)}"
 
 #eval show IO Unit from do
   let issues ← issuesOf "" <|
