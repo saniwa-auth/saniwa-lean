@@ -160,11 +160,7 @@ def trState (d : Syntax) : M Core.Decl := do
     let ty ← storedTy line[2]
     let some value := line[3].getArgs[1]?
       | throwErrorAt ref s!"state variable {name} needs an initial value. Write = <value> after the type"
-    let initial ← if value.getKind == ``saniwaEmpty then
-        unless (ty matches .set .. | .map ..) do
-          throwErrorAt value s!"\{} is an empty Set or Map, but {name} is {Core.showTy ty}"
-        pure none
-      else some <$> tr { caps := .value } (some ty) ⟨value⟩
+    let initial ← tr { caps := .value } (some ty) ⟨value⟩
     vars := vars.push { ref, name, ty, initial }
   if vars.isEmpty then
     throwErrorAt d[0] "a state block needs at least one variable. Write each variable on an indented line"

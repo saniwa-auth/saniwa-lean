@@ -87,6 +87,10 @@ private def stocked : World :=
 #guard !heldBy .Available reader
 #guard heldByStaff (some staff) staff
 #guard !heldByStaff (some reader) reader
+#guard heldByAny (.ofList [staff]) staff
+#guard !heldByAny (.ofList [reader]) reader
+#guard lentAs (.Borrowed staff) staff
+#guard !lentAs (.Borrowed reader) reader
 #guard steadyUsual
 #guard steadyChoice
 #guard steadyField

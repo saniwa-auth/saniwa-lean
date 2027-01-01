@@ -102,7 +102,7 @@ error: initial cannot be used as a state variable name, because World.initial is
 isolated load_model "../Models/Declarations/Errors/StateReserved.lean"
 
 /--
-error: {} is an empty Set or Map, but total is Int
+error: type mismatch: this position needs Int, but the expression is a Set
 -/
 #guard_msgs in
 isolated load_model "../Models/Declarations/Errors/StateEmptyInt.lean"
@@ -190,3 +190,17 @@ To fix: write "require worn = Good else <failure value>" before the call, or cal
 -/
 #guard_msgs in
 isolated load_model "../Models/Declarations/Errors/Guards.lean"
+
+/--
+error: duplicate key in a Map: "ann"
+---
+error: "a b c" has a character outside the charset unreserved of ShelfCode
+---
+error: "ab" has 2 characters, but ShelfCode needs 3..8
+---
+error: a string is a value of a declared identifier or text type, but this position needs Int
+---
+error: cannot determine the type of this string. Use a string where an identifier or text type is expected
+-/
+#guard_msgs in
+isolated load_model "../Models/Declarations/Errors/Literals.lean"

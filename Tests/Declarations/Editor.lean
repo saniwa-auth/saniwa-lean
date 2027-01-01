@@ -2,7 +2,7 @@ import Tests.Declarations.Directly
 import Tests.Declarations.Ids
 
 /--
-info: declarations: 55 directly, 55 loaded
+info: declarations: 57 directly, 57 loaded
 -/
 #guard_msgs in
 check_directly "../Models/Declarations/Catalogue.lean"
@@ -24,6 +24,24 @@ info: declarations: 11 directly, 11 loaded
 -/
 #guard_msgs in
 check_directly "../Models/Declarations/Values.lean"
+
+/--
+info: declarations: 15 directly, 15 loaded
+-/
+#guard_msgs in
+check_directly "../Models/Declarations/Lifetime.lean"
+
+/--
+info: declarations: 21 directly, 21 loaded
+-/
+#guard_msgs in
+check_directly "../Models/Declarations/Literals.lean"
+
+/--
+info: declarations: 11 directly, 11 loaded
+-/
+#guard_msgs in
+check_directly "../Models/Declarations/BuiltinCases.lean"
 
 /--
 error: the intermediate representation cannot be written, because these declarations are still waiting: forget, isHere, isOpen

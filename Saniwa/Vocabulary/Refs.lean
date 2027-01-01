@@ -41,7 +41,7 @@ partial def expr (scope : List String) (stx : Syntax) : Array Ref :=
     else stx[2].getSepArgs.flatMap (argument scope)
   else if applies stx "{" then stx[2].getArgs.flatMap fun field => expr scope field[2]
   else if applies stx "[" then ident scope stx[0] ++ argument scope stx[2]
-  else if k == ``sxForAll then
+  else if k == ``sxForAll || k == ``sxForSome then
     let (found, inner) := stx[2].getSepArgs.foldl (init := (#[], scope)) fun (found, scope) range =>
       (found ++ expr scope range[2], bound scope range[0])
     found ++ expr inner stx[4]

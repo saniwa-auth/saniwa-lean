@@ -124,12 +124,7 @@ def stateDecl (ref : Syntax) (vars : Array Core.StateVar) : CommandElabM Bool :=
   unless ← elabGenerated world
       (← `(command| structure $worldIdent:ident where $[($ids : $types)]*)) do
     return false
-  let values ← vars.mapM fun v => do
-    match v.initial with
-    | some e => run { declRef := ref } (expr e)
-    | none => match v.ty with
-      | .set _ => emptySet
-      | _ => emptyMap
+  let values ← vars.mapM fun v => run { declRef := ref } (expr v.initial)
   let initial := world.str "initial"
   let cmd ← `(command| def $(publicIdent initial):ident : $(mkCIdent world) :=
       { $[$ids:ident := $values],* })

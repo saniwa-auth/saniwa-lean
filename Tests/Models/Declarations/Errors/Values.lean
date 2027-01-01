@@ -48,8 +48,8 @@ const afterBroken : Shelf [catalogue/default]
   short
 
 rule written (reader : ReaderId) : Bool
-  "Compares a string before its type is known"
-  "x" = reader
+  "Compares two strings"
+  "x" = "y"
 
 basis catalogue/default
   "The catalogue starts with fixed values"

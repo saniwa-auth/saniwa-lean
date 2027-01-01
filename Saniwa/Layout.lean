@@ -1,5 +1,6 @@
 import Saniwa.Grammar
 import Saniwa.Vocabulary.Grammar
+import Saniwa.Grammar.Sources
 open Lean Elab Command
 
 namespace Saniwa
@@ -84,10 +85,25 @@ def checkRuleLayout (d : Syntax) : CommandElabM Unit := do
   else block body 2
   alignFields body
 
+def checkSourceLayout (d : Syntax) : CommandElabM Unit := do
+  headerBelow (mkNullNode (d.getArgs.extract 0 2))
+  block d[2] 2 (required := false)
+  let fields := d.getArgs.extract 3 d.getNumArgs
+  if d.getKind == ``saniwaRequirement then
+    for field in [#[0, 1], #[2, 3], #[4], #[5, 6], #[7, 8], #[9, 10], #[11, 12]] do
+      block (mkNullNode (field.map (fields[·]!))) 2
+  else if d.getKind == ``saniwaDocument then
+    for field in [#[0, 1], #[2, 3], #[4, 5], #[6, 7], #[8, 9]] do
+      block (mkNullNode (field.map (fields[·]!))) 2
+  else if d.getKind == ``saniwaDesignDecision then
+    block (mkNullNode (fields.extract 0 2)) 2
+    block fields[2]! 2
+
 def checkDeclLayout (d : Syntax) : CommandElabM Unit := do
   startsAt d 0
   let k := d.getKind
   if k == ``saniwaRule then checkRuleLayout d
+  else if isSourceKind k then checkSourceLayout d
   else if k == ``saniwaBasisDecl then
     startsAt d[2] 2 (required := false)
     for item in d[3].getArgs do block item 2

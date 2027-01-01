@@ -3,6 +3,7 @@ import Saniwa.Deps
 import Saniwa.ToCore
 import Saniwa.Emit
 import Saniwa.Ir
+import Saniwa.ToCore.Sources
 open Lean Elab Command Parser
 
 namespace Saniwa
@@ -38,7 +39,7 @@ def claimRoot (title : String) : Name := .str `Claim title
 
 def isNamed (d : Syntax) : Bool :=
   ![``saniwaBasisDecl, ``saniwaClaim, ``saniwaHistory, ``saniwaGroup, ``saniwaOn,
-    ``saniwaState].contains d.getKind
+    ``saniwaState].contains d.getKind && !isSourceKind d.getKind
 
 partial def nodesOf (stx : Syntax) (p : Syntax → Bool) : Array Syntax :=
   let here := if p stx then #[stx] else #[]
@@ -56,7 +57,7 @@ def elabBasisDecl (d : Syntax) : CommandElabM Unit := do
     let kw := atomText item[0]
     let isDecision := kw == "decision"
     let idKind : IdKind := if isDecision then .decision else .requirement
-    let table := (registry (← getEnv)).ids idKind
+    let env ← getEnv
     let refs := if item[1].getKind == `null then item[1].getArgs else #[item[1]]
     let mut reason : Option String := none
     if kw == "partial" || kw == "stricter" then
@@ -65,13 +66,7 @@ def elabBasisDecl (d : Syntax) : CommandElabM Unit := do
         logErrorAt item[1] s!"\"{kw}\" needs a reason. Write because \"...\" after the ID"
     for r in refs do
       let rid := idText r
-      match table.getD rid 0 with
-      | 0 =>
-        if table.isEmpty then
-          logErrorAt r s!"no {idKind.label} IDs are registered, so {rid} cannot be checked. Register the IDs with {idKind.command} in a Lean module and import it before loading the model"
-        else logErrorAt r s!"unknown {idKind.label} ID: {rid}"
-      | 1 => pure ()
-      | _ => logErrorAt r s!"{idKind.label} ID is registered more than once: {rid}"
+      if let some problem := idProblem env idKind rid then logErrorAt r problem
       items := items.push <| if isDecision
         then Json.mkObj [("kind", "decision"), ("id", rid)]
         else Json.mkObj [("kind", "requirement"), ("id", rid), ("treatment",
@@ -148,6 +143,9 @@ def admit (d : Syntax) : CommandElabM Unit := do
     modifyLocal fun l => { l with bases := l.bases.push (id, d[1]) }
     elabBasisDecl d
     return
+  if isSourceKind d.getKind then
+    Env.register (.source (← ToCore.source d))
+    return
   for m in nodesOf d (·.getKind == ``saniwaMark) do
     modifyLocal fun l => { l with marks := l.marks.push (idText m[1], m[1]) }
   if isNamed d then
@@ -171,7 +169,7 @@ def submit (id : Nat) (d : Syntax) : CommandElabM Unit := do
   catch e =>
     modifyQueue (·.settle id)
     throw e
-  if d.getKind == ``saniwaBasisDecl then modifyQueue (·.settle id)
+  if d.getKind == ``saniwaBasisDecl || isSourceKind d.getKind then modifyQueue (·.settle id)
   else
     modifyQueue (·.enqueue id)
     drain

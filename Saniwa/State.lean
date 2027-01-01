@@ -45,6 +45,10 @@ structure Registry where
   types : Std.HashMap String Core.TypeDecl := {}
   values : Std.HashMap String Core.ValueDecl := {}
   stateDeclared : Bool := false
+  actors : Std.HashMap String Core.Actor := {}
+  documents : Std.HashMap String Core.Document := {}
+  requirements : Std.HashMap String Core.Requirement := {}
+  designDecisions : Std.HashMap String Core.DesignDecision := {}
   deriving Inhabited
 
 namespace Registry
@@ -55,6 +59,20 @@ def ids (r : Registry) : IdKind → Std.HashMap String Nat
 
 private def clash (r : Registry) (message : String) : Registry :=
   if r.clashes.contains message then r else { r with clashes := r.clashes.push message }
+
+private def addSource (r : Registry) : Core.Source → Registry
+  | .actor a =>
+    if r.actors.contains a.name then r.clash s!"duplicate actor: {a.name}"
+    else { r with actors := r.actors.insert a.name a }
+  | .document d =>
+    if r.documents.contains d.id then r.clash s!"duplicate document ID: {d.id}"
+    else { r with documents := r.documents.insert d.id d }
+  | .requirement q =>
+    if r.requirements.contains q.id then r.clash s!"duplicate requirement ID: {q.id}"
+    else { r with requirements := r.requirements.insert q.id q }
+  | .designDecision d =>
+    if r.designDecisions.contains d.id then r.clash s!"duplicate design decision ID: {d.id}"
+    else { r with designDecisions := r.designDecisions.insert d.id d }
 
 private def addDecl (r : Registry) (d : Core.Decl) : Registry :=
   let r := { r with decls := r.decls.push d }
@@ -75,6 +93,7 @@ private def addDecl (r : Registry) (d : Core.Decl) : Registry :=
   | .typeDecl t => { r with types := r.types.insertIfNew t.name t }
   | .valueDecl v => { r with values := r.values.insertIfNew v.name v }
   | .state .. => { r with stateDeclared := true }
+  | .source s => r.addSource s
 
 def add (r : Registry) : Entry → Registry
   | .basis id meta_ =>
@@ -98,6 +117,25 @@ def registry (env : Environment) : Registry := entryExt.getState env
 
 def knownIds (env : Environment) (kind : IdKind) : List String :=
   ((registry env).ids kind).keys
+
+def declaredIds (env : Environment) : IdKind → List String
+  | .requirement => (registry env).requirements.keys
+  | .decision => (registry env).designDecisions.keys
+
+def isDeclared (env : Environment) : IdKind → String → Bool
+  | .requirement, id => (registry env).requirements.contains id
+  | .decision, id => (registry env).designDecisions.contains id
+
+def idProblem (env : Environment) (kind : IdKind) (id : String) : Option String :=
+  if isDeclared env kind id then none else
+  let table := (registry env).ids kind
+  match table.getD id 0 with
+  | 0 => some <|
+    if table.isEmpty && (declaredIds env kind).isEmpty then
+      s!"no {kind.label} IDs are registered, so {id} cannot be checked. Register the IDs with {kind.command} in a Lean module and import it before loading the model"
+    else s!"unknown {kind.label} ID: {id}"
+  | 1 => none
+  | _ => some s!"{kind.label} ID is registered more than once: {id}"
 
 def registerIds (kind : IdKind) (ids : Array Syntax) : CommandElabM Unit := do
   for stx in ids do

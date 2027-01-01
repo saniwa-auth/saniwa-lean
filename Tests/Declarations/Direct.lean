@@ -13,6 +13,20 @@ rule seatOf (reader : ReaderId) : Seat or SeatError
     else Closed [catalogue/direct]
   ok (Taken(reader))
 
+rule anyClosed (listed_ : Set ReaderId) : Bool
+  "Reports whether the closed reader is listed"
+  (for some item in listed_: item = closedReader) and closedReader in listed_
+
+rule takenByClosed (seat : Seat) : Bool
+  "Reports whether the closed reader has the seat"
+  seat is Taken(occupant) where occupant = closedReader or seat = Free
+
+rule canSit (reader : ReaderId) : Bool
+  "Reads both cases of a result"
+  match seatOf(reader)
+    ok(found) => found = Taken(closedReader)
+    error(reason) => reason = Closed and reader = closedReader
+
 transition take (reader : ReaderId) (number : SeatId)
   let current = seats[number]
   require canBorrow(current)
@@ -53,6 +67,11 @@ claim "The closed reader gets no seat"
   conclusion seatOf(reader) is error
   proof pending
 
+claim "Some listed reader is the closed reader"
+  premise anyClosed(listed_)
+  conclusion for some item in listed_: item = closedReader
+  proof pending
+
 claim "A missing seat cannot be taken"
   premise number not in seats
   conclusion take(reader, number) is disabled
@@ -88,6 +107,8 @@ info: not proved: A free seat is not taken
 ---
 info: not proved: The closed reader gets no seat
 ---
+info: not proved: Some listed reader is the closed reader
+---
 info: not proved: A missing seat cannot be taken
 -/
 #guard_msgs in
@@ -105,5 +126,11 @@ private def room : World :=
 #guard ((sit reader number room).map fun w => w.seated_readers.contains reader) == some true
 #guard ((intrude number room).map (·.seats.get! number)) == none
 #guard seatedAreReaders room
+#guard anyClosed (.ofList [closedReader])
+#guard !anyClosed (.ofList [reader])
+#guard takenByClosed (.Taken closedReader)
+#guard !takenByClosed (.Taken reader)
+#guard !canSit reader
+#guard canSit closedReader
 #guard canBorrow .Free
 #guard closedReader == ⟨"closed"⟩

@@ -69,6 +69,8 @@ A type cannot refer to itself, either directly or through other types. A type ca
 
 Wherever you write a type, you can use `Int`, `Bool`, a type name, `Option T`, `Set T`, and `Map K V`. Use parentheses to group them.
 
+A case can have the same name as a built-in word, such as `Some`, `keys`, or `Duration`. Where a position needs that `enum` or `union`, the name means the case.
+
 ### Conditions of text types
 
 A `text` type can have the conditions `charset`, `length`, and `uri`. Each condition appears at most once.
@@ -87,8 +89,14 @@ Lean does not define the URI syntax. For a `uri` type, `wellFormed` therefore ca
 const firstShelf : ShelfCode [catalogue/default]
   "A-1"
 
-choices shelfChoices : Option ShelfCode
-  Some("B-2")
+const holdLifetime : Duration [hold/lifetime]
+  Duration(600)
+
+const quotas : Map ReaderId Int [catalogue/default]
+  {"ann" => 2, "bob" => 3}
+
+choices shelfChoices : Set (Option ShelfCode)
+  {None, Some("B-2")}
 ```
 
 A `const` is a value that the model fixes. `choices` lists candidate values for verification.
@@ -97,24 +105,31 @@ The value of a constant or of choices is a closed expression. It cannot read a l
 
 You can pass a constant to a rule that has a condition on a parameter. The call is accepted when the value of the constant meets the condition.
 
-This version has no syntax for numbers, durations, or sets and maps with elements.
+Values can use these forms:
+
+- a whole number such as `600`
+- a duration such as `Duration(600)`
+- a set such as `{a, b}`
+- a map such as `{k => v}`
+- the empty set or map `{}`
 
 ## State
 
 ```text
 state
+  clock : Int = 0
   copies : Map CopyId CopyState = {}
-  readers : Set ReaderId = {}
+  readers : Set ReaderId = {"ann"}
   latest : Option CopyId = None
 ```
 
-The state block defines the type `World` and the initial state `World.initial`. Every state variable needs an initial value. `{}` is the empty `Set` or `Map`.
+The state block defines the type `World` and the initial state `World.initial`. Every state variable needs an initial value, which is a value as described above.
 
 A model has either one state block or a handwritten `World`.
 
 ## String literals
 
-A string such as `"staff"` is a value of an `identifier` type or a `text` type. The position of the string decides its type. `reader = "staff"` is valid. `"staff" = reader` is not valid, because nothing decides the type of the left side.
+A string such as `"staff"` is a value of an `identifier` type or a `text` type. The position of the string decides its type. In `reader = "staff"` and in `"staff" = reader`, the type of `reader` decides it. `"a" = "b"` is not valid, because neither side has a known type.
 
 A string of a `text` type must meet the `charset` and `length` conditions. An empty string means "no value", so the conditions do not apply to it. The URI syntax of a string is not checked.
 
@@ -166,4 +181,4 @@ A basis is optional for `identifier`, `enum`, `union`, `record`, `choices`, and 
 
 The command `#saniwa_ir` writes the [intermediate representation](ir.md). The output does not yet include declared types, constants, choices, or state. The command lists the declarations that it leaves out.
 
-The command fails when a rule, an action, or an invariant uses a constant, a set of choices, or a string. The output cannot express these values yet.
+The command fails when a rule, an action, or an invariant uses a constant, a set of choices, a string, or a map written as `{...}`. The output cannot express these values yet.

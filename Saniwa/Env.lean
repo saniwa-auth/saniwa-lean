@@ -17,7 +17,7 @@ def modelName (n : String) : Name := .str `Saniwa.Model n
 def subjectName (n : String) : Name := .str `Subject n
 def dataName (n : String) : Name := .str (subjectName n) "Data"
 
-def builtins : List String := ["Some", "keys", "put", "happened"]
+def builtins : List String := ["Some", "keys", "put", "happened", "Duration", "seconds"]
 
 def srcText (stx : Syntax) : String :=
   let raw := (stx.getSubstring? (withLeading := false) (withTrailing := false)).map (·.toString)
@@ -45,6 +45,7 @@ partial def tyOfExpr : Expr → Option Ty
   | .app (.const ``Option _) a => .option <$> tyOfExpr a
   | .app (.const ``Saniwa.Model.Set _) a => .set <$> tyOfExpr a
   | .app (.app (.const ``Saniwa.Model.Map _) k) v => return .map (← tyOfExpr k) (← tyOfExpr v)
+  | .app (.app (.const ``Except _) e) a => return .result (← tyOfExpr a) (← tyOfExpr e)
   | .const (.str `Saniwa.Model n) _ => some (.named n)
   | _ => none
 
@@ -143,6 +144,21 @@ def typeDeclOf (env : Environment) (n : String) : Option Core.TypeDecl := (regis
 def valueOf (env : Environment) (n : String) : Option Core.ValueDecl := (registry env).values[n]?
 
 def hasStateBlock (env : Environment) : Bool := (registry env).stateDeclared
+
+def actorOf (env : Environment) (n : String) : Option Core.Actor := (registry env).actors[n]?
+
+def documentOf (env : Environment) (id : String) : Option Core.Document :=
+  (registry env).documents[id]?
+
+def requirementOf (env : Environment) (id : String) : Option Core.Requirement :=
+  (registry env).requirements[id]?
+
+def designDecisionOf (env : Environment) (id : String) : Option Core.DesignDecision :=
+  (registry env).designDecisions[id]?
+
+def requirementMandatory (env : Environment) (id : String) : Option Bool :=
+  (requirementOf env id).map <|
+    Core.mandatoryThrough (requirementOf env) (registry env).requirements.size
 
 def recordFields (env : Environment) (n : String) : Option (List (String × Ty)) :=
   ((eventOf env n).map (·.fields)) <|> fieldsOf env n

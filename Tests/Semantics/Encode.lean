@@ -1,5 +1,5 @@
 import Tests.Semantics.Eval
-import Tests.Vocabulary
+import Tests.Semantics.ExpressionVocabulary
 
 namespace Tests.Semantics
 
@@ -33,6 +33,12 @@ instance : ToValue LendError := ⟨fun
   | .LimitReached => .variant "LendError" "LimitReached" none
   | .Reserved => .variant "LendError" "Reserved" none⟩
 
+instance : ToValue ShelfMark := ⟨fun ⟨shelf⟩ => .mkRecord "ShelfMark" [("shelf", toValue shelf)]⟩
+
+instance : ToValue MarkError := ⟨fun
+  | .Unreadable => .variant "MarkError" "Unreadable" none
+  | .Foreign mark => .variant "MarkError" "Foreign" (some (toValue mark))⟩
+
 instance : ToValue Book := ⟨fun ⟨state, reservedFor⟩ =>
   .mkRecord "Book" [("state", toValue state), ("reservedFor", toValue reservedFor)]⟩
 
@@ -46,6 +52,8 @@ def externs : Externs
   | "withinLimit", [.str m] => some (toValue (withinLimit ⟨m⟩))
   | "loanIdOf", [.str t] => some (toValue (loanIdOf ⟨t⟩))
   | "loanPeriod", [] => some (toValue loanPeriod)
+  | "parseMark", [.str t] => some (toValue (parseMark ⟨t⟩))
+  | "scanShelf", [.str t] => some (toValue (scanShelf ⟨t⟩))
   | _, _ => none
 
 structure Fixture where
@@ -91,6 +99,7 @@ def m2 : MemberId := ⟨"m2"⟩
 def outsider : MemberId := ⟨"m9"⟩
 def t1 : Ticket := ⟨"t1"⟩
 def absentTicket : Ticket := ⟨"t9"⟩
+def foreignTicket : Ticket := ⟨"t2"⟩
 
 private def shelved : Book := { state := .OnShelf, reservedFor := none }
 private def held : Book := { state := .OnShelf, reservedFor := some m1 }
@@ -110,7 +119,9 @@ def fixtures : List Fixture :=
       loans := [(l2, { book := b2, member := m2, dueAt := 0 })], members := [m2],
       tickets := [t1], refusals := [m2], lost := [absentBook, b2], clock := 1 },
     { books := [(b2, lentOut)], loans := [(l2, loanOfB1)], members := [m1], tickets := [t1],
-      refusals := [outsider], lost := [absentBook, b2] } ]
+      refusals := [outsider], lost := [absentBook, b2] },
+    { books := [(b1, shelved), (b2, lentOut)], loans := [(l1, loanOfB1)], members := [m1, m2],
+      tickets := [t1, absentTicket, foreignTicket], refusals := [m1], clock := 9 } ]
 
 class Domain (α : Type) where
   values : List (α × Value)

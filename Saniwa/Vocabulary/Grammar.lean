@@ -9,8 +9,7 @@ syntax (name := condUri) &"uri" : saniwaCondition
 
 syntax saniwaCase := rawIdent (noWs "(" saniwaTy,* ")")?
 syntax saniwaRecordField := rawIdent " : " saniwaTy
-syntax saniwaEmpty := atomic("{" "}")
-syntax saniwaStateLine := rawIdent " : " saniwaTy (" = " (saniwaEmpty <|> sx))?
+syntax saniwaStateLine := rawIdent " : " saniwaTy (" = " sx)?
 
 syntax (name := saniwaIdentifier) &"identifier " ident (saniwaMark)? : saniwaDecl
 syntax (name := saniwaText) withPosition(&"text " ident (saniwaMark)?

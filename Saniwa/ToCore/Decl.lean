@@ -131,14 +131,14 @@ def trAction (d : Syntax) : M Core.Decl := do
 
 def trInvariant (d : Syntax) : M Core.Decl := do
   let env ← getEnv
-  let history := (callHeads d).any (nameOf · == "happened")
-  let caps := Caps.invariant (if history then historyEvents env else [])
+  let caps := Caps.invariant (historyEvents env)
   let formula ← tr { caps } (some .bool) ⟨d[3]⟩
+  let history := formula.subexprs.any (· matches .happened ..)
   return .invariant d (declName d) (idText d[2][1]) formula history
 
 partial def freeVars (env : Environment) (stx : Syntax) (bound : List String := []) :
     List (String × Ty × Syntax) :=
-  if stx.getKind == ``sxForAll then
+  if stx.getKind == ``sxForAll || stx.getKind == ``sxForSome then
     let (found, inner) := stx[2].getSepArgs.foldl (init := ([], bound)) fun (found, bound) r =>
       (found ++ freeVars env r[2] bound, nameOf r[0] :: bound)
     found ++ freeVars env stx[4] inner
@@ -176,9 +176,9 @@ partial def claimProp (ctx : Ctx) (stx : TSyntax `sx) : M Core.Prop' := withRef 
   | `(sx| ($e)) => claimProp ctx e
   | `(sx| not $a) => return .not stx (← claimProp ctx a)
   | `(sx| $a and $b) => return .and stx (← claimProp ctx a) (← claimProp ctx b)
+  | `(sx| $a or $b) => return .or stx (← claimProp ctx a) (← claimProp ctx b)
   | `(sx| $a = $b) =>
-    let a ← tr ctx none a
-    let b ← tr ctx (some a.ty) b
+    let (a, b) ← trSides (tr ctx) a b
     return .eq stx a b
   | _ =>
     let raw := stx.raw

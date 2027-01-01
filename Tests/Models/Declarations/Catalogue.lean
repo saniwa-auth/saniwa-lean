@@ -86,6 +86,14 @@ rule heldByStaff (holder : Option ReaderId) (reader : ReaderId) : Bool
   "Uses a constant next to a local variable with the same name"
   (holder is Some(staff) where staff = reader) and reader = staff
 
+rule heldByAny (holders : Set ReaderId) (reader : ReaderId) : Bool
+  "Binds a quantified name that is named like a constant"
+  (for some staff in holders: staff = reader) and reader = staff
+
+rule lentAs (current : CopyState) (reader : ReaderId) : Bool
+  "Binds the value of a case that is named like a constant"
+  (current is Borrowed(staff) where staff = reader) and reader = staff
+
 rule steady (condition : Condition where condition = Good) : Bool
   "Needs a good copy"
   true

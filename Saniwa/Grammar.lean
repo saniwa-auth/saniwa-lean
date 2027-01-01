@@ -25,6 +25,16 @@ syntax:50 sx:51 " < " sx:51 : sx
 syntax:50 sx:51 " in " sx:51 : sx
 syntax:50 sx:51 Saniwa.wordNot "in " sx:51 : sx
 syntax:65 sx:65 " + " sx:66 : sx
+syntax (name := sxNum) num : sx
+syntax (name := sxMarked) "(" sx saniwaMark ")" : sx
+syntax:10 (name := sxForSome) "for " &"some " saniwaRange,+ " : " sx:10 : sx
+syntax:30 sx:30 Saniwa.wordOr sx:31 : sx
+syntax:50 sx:51 " <= " sx:51 : sx
+syntax:50 sx:51 " > " sx:51 : sx
+syntax:50 sx:51 " >= " sx:51 : sx
+syntax (name := sxSet) "{" sx,* "}" : sx
+syntax saniwaEntry := sx " => " sx
+syntax (name := sxMap) "{" saniwaEntry,+ "}" : sx
 
 declare_syntax_cat saniwaTy (behavior := both)
 syntax (name := tyNamed) ident : saniwaTy

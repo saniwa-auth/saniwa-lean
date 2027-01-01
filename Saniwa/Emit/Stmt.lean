@@ -25,6 +25,9 @@ def statePattern (ty : Ty) (p : Core.Pattern) : M Term := do
     if p.ctor == "ok" then
       let some v := value | throwError "internal error: missing binder"
       `(Except.ok $v)
+    else if p.ctor == "error" then
+      let some v := value | throwError "internal error: missing binder"
+      `(Except.error $v)
     else
       let .named e := errTy | throwError "internal error: unknown case shape"
       match value with
@@ -194,6 +197,13 @@ def ruleBody (d : Core.RuleDecl) : M Term := do
     for arm in arms do
       let p := arm.pattern
       let body ← withFact s!"{Env.srcText scrutinee.info.outer} = {p.text}" <| expr arm.body
+      if let .result _ err := scrutinee.ty then
+        let value : Option Term ← match p.binder with
+          | some b => pure (some ⟨(← sourceId b).raw⟩)
+          | none => if p.wildcard then some <$> `(_) else pure none
+        let pattern ← resultPattern err p.ctor value
+        alts := alts.push (← `(Lean.Parser.Term.matchAltExpr| | $pattern:term => $body))
+        continue
       let name ← match scrutinee.ty with
         | .option _ => pure (if p.ctor == "Some" then ``Option.some else ``Option.none)
         | .named n => pure (Env.modelName n ++ Name.mkSimple p.ctor)
