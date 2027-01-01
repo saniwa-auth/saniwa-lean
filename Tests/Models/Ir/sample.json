@@ -1,0 +1,1351 @@
+{"version": 0,
+ "types":
+ [{"name": "LockerId",
+   "missing": {"value": "", "type": "LockerId", "kind": "text"},
+   "kind": "identifier"},
+  {"name": "CourierId",
+   "missing": {"value": "", "type": "CourierId", "kind": "text"},
+   "kind": "identifier"},
+  {"name": "Digest",
+   "missing": {"value": "", "type": "Digest", "kind": "text"},
+   "kind": "identifier"},
+  {"uri": false,
+   "name": "PickupCode",
+   "missing": {"value": "", "type": "PickupCode", "kind": "text"},
+   "length": {"min": 6, "max": 12},
+   "kind": "text",
+   "charset": "base64url",
+   "basis": "locker/basis/single-use"},
+  {"uri": true,
+   "name": "ReceiptUrl",
+   "missing": {"value": "", "type": "ReceiptUrl", "kind": "text"},
+   "kind": "text",
+   "basis": "locker/basis/label"},
+  {"uri": false,
+   "name": "LabelText",
+   "missing": {"value": "", "type": "LabelText", "kind": "text"},
+   "length": {"min": 1, "max": 200},
+   "kind": "text",
+   "charset": "multilineText",
+   "basis": "locker/basis/label"},
+  {"name": "Label",
+   "missing":
+   {"type": "Label",
+    "kind": "record",
+    "fields":
+    [{"value": {"value": "", "type": "LockerId", "kind": "text"},
+      "name": "locker"},
+     {"value": {"value": "", "type": "CourierId", "kind": "text"},
+      "name": "courier"}]},
+   "kind": "record",
+   "fields":
+   [{"ty": {"name": "LockerId", "kind": "named"}, "name": "locker"},
+    {"ty": {"name": "CourierId", "kind": "named"}, "name": "courier"}]},
+  {"name": "LabelError",
+   "missing": {"type": "LabelError", "name": "Unreadable", "kind": "variant"},
+   "kind": "enum",
+   "cases": ["Unreadable", "Unknown"]},
+  {"name": "Refusal",
+   "missing": {"type": "Refusal", "name": "NotStored", "kind": "variant"},
+   "kind": "enum",
+   "cases": ["NotStored", "WrongCode", "Expired", "Occupied"]},
+  {"name": "LockerState",
+   "missing": {"type": "LockerState", "name": "Free", "kind": "variant"},
+   "kind": "union",
+   "cases":
+   [{"name": "Free"},
+    {"payload": {"name": "Digest", "kind": "named"}, "name": "Holding"},
+    {"name": "OutOfService"}]},
+  {"name": "Locker",
+   "missing":
+   {"type": "Locker",
+    "kind": "record",
+    "fields":
+    [{"value": {"type": "LockerState", "name": "Free", "kind": "variant"},
+      "name": "state"},
+     {"value": {"value": 0, "kind": "int"}, "name": "expiresAt"},
+     {"value":
+      {"kind": "none", "inner": {"name": "CourierId", "kind": "named"}},
+      "name": "courier"}]},
+   "kind": "record",
+   "fields":
+   [{"ty": {"name": "LockerState", "kind": "named"}, "name": "state"},
+    {"ty": {"kind": "int"}, "name": "expiresAt"},
+    {"ty": {"kind": "option", "inner": {"name": "CourierId", "kind": "named"}},
+     "name": "courier"}]},
+  {"name": "Duration",
+   "missing": {"seconds": 0, "kind": "duration"},
+   "kind": "duration",
+   "basis": "locker/basis/hold"}],
+ "transitions":
+ [{"usesHistory": true,
+   "uses": [],
+   "steps":
+   [{"kind": "require",
+     "cond":
+     {"kind": "call",
+      "fn": "isFree",
+      "args": [{"name": "locker", "kind": "local"}]}},
+    {"scrutineeTy":
+     {"ok": {"name": "ParcelStored", "kind": "named"},
+      "kind": "result",
+      "err": {"name": "Refusal", "kind": "named"}},
+     "scrutinee":
+     {"kind": "call",
+      "fn": "store",
+      "args":
+      [{"name": "locker", "kind": "local"},
+       {"name": "id", "kind": "local"},
+       {"name": "digest", "kind": "local"},
+       {"name": "clock", "kind": "state"}]},
+     "kind": "match",
+     "branches":
+     [{"variant": "ok",
+       "steps":
+       [{"value": {"name": "stored", "kind": "local"},
+         "kind": "apply",
+         "event": "ParcelStored"}],
+       "binder": "stored"},
+      {"variant": "error",
+       "steps": [{"kind": "disabled"}],
+       "binder": "failure"}]}],
+   "params":
+   [{"ty": {"name": "LockerId", "kind": "named"}, "name": "id"},
+    {"ty": {"name": "Digest", "kind": "named"}, "name": "digest"}],
+   "name": "deposit",
+   "binds":
+   [{"name": "locker",
+     "map": {"name": "lockers", "kind": "state"},
+     "kind": "letKey",
+     "key": {"name": "id", "kind": "local"}}]},
+  {"usesHistory": true,
+   "uses": ["lateCollection"],
+   "steps":
+   [{"scrutineeTy":
+     {"recorded": "CodeRejected",
+      "ok": {"name": "ParcelCollected", "kind": "named"},
+      "kind": "outcome",
+      "failures": ["WrongCode"],
+      "err": {"name": "Refusal", "kind": "named"}},
+     "scrutinee":
+     {"kind": "call",
+      "fn": "collect",
+      "args":
+      [{"name": "locker", "kind": "local"},
+       {"name": "id", "kind": "local"},
+       {"name": "code", "kind": "local"},
+       {"name": "clock", "kind": "state"}]},
+     "kind": "match",
+     "branches":
+     [{"variant": "ok",
+       "steps":
+       [{"value": {"name": "collected", "kind": "local"},
+         "kind": "apply",
+         "event": "ParcelCollected"}],
+       "binder": "collected"},
+      {"variant": "WrongCode",
+       "steps":
+       [{"value": {"name": "rejected", "kind": "local"},
+         "kind": "apply",
+         "event": "CodeRejected"}],
+       "binder": "rejected"},
+      {"variant": "Expired",
+       "steps": [{"value": {"name": "id", "kind": "local"}, "kind": "also"}]},
+      {"variant": "NotStored", "steps": [{"kind": "disabled"}]},
+      {"variant": "Occupied", "steps": [{"kind": "disabled"}]}]}],
+   "params":
+   [{"ty": {"name": "LockerId", "kind": "named"}, "name": "id"},
+    {"ty": {"name": "PickupCode", "kind": "named"}, "name": "code"}],
+   "name": "handOver",
+   "binds":
+   [{"name": "locker",
+     "map": {"name": "lockers", "kind": "state"},
+     "kind": "letKey",
+     "key": {"name": "id", "kind": "local"}}],
+   "additional": {"name": "LockerId", "kind": "named"}},
+  {"usesHistory": false,
+   "uses": [],
+   "steps":
+   [{"kind": "require",
+     "cond":
+     {"right": {"value": 0, "kind": "int"},
+      "op": "gt",
+      "left": {"name": "amount", "kind": "local"},
+      "kind": "binary"}},
+    {"variable": "clock",
+     "value":
+     {"right": {"name": "amount", "kind": "local"},
+      "op": "add",
+      "left": {"name": "clock", "kind": "state"},
+      "kind": "binary"},
+     "kind": "assign"}],
+   "params": [{"ty": {"kind": "int"}, "name": "amount"}],
+   "name": "tick",
+   "binds": []},
+  {"usesHistory": false,
+   "uses": [],
+   "steps":
+   [{"variable": "lockers",
+     "value":
+     {"value":
+      {"updates":
+       [{"value": {"type": "LockerState", "name": "Free", "kind": "variant"},
+         "name": "state"}],
+       "type": "Locker",
+       "target": {"name": "current", "kind": "local"},
+       "kind": "with"},
+      "map": {"name": "lockers", "kind": "state"},
+      "kind": "mapPut",
+      "key": {"name": "id", "kind": "local"}},
+     "kind": "assign"},
+    {"value": {"name": "id", "kind": "local"}, "kind": "also"}],
+   "params": [{"ty": {"name": "LockerId", "kind": "named"}, "name": "id"}],
+   "name": "release",
+   "binds":
+   [{"value":
+     {"map": {"name": "lockers", "kind": "state"},
+      "kind": "mapGet",
+      "key": {"name": "id", "kind": "local"}},
+     "name": "current",
+     "kind": "let"}],
+   "additional": {"name": "LockerId", "kind": "named"}},
+  {"usesHistory": false,
+   "uses": [],
+   "steps":
+   [{"scrutineeTy": {"name": "LockerState", "kind": "named"},
+     "scrutinee":
+     {"type": "Locker",
+      "target": {"name": "locker", "kind": "local"},
+      "name": "state",
+      "kind": "field"},
+     "kind": "match",
+     "branches":
+     [{"variant": "Holding",
+       "steps":
+       [{"kind": "require",
+         "cond":
+         {"right": {"name": "clock", "kind": "state"},
+          "op": "lt",
+          "left":
+          {"type": "Locker",
+           "target": {"name": "locker", "kind": "local"},
+           "name": "expiresAt",
+           "kind": "field"},
+          "kind": "binary"}},
+        {"transition": "release",
+         "kind": "run",
+         "args": [{"name": "id", "kind": "local"}],
+         "additional":
+         {"steps":
+          [{"variable": "alerts",
+            "value":
+            {"right":
+             {"kind": "setLit",
+              "items": [{"name": "expired", "kind": "local"}],
+              "elem": {"name": "LockerId", "kind": "named"}},
+             "left": {"name": "alerts", "kind": "state"},
+             "kind": "union"},
+            "kind": "assign"}],
+          "binder": "expired"}}],
+       "binder": "held"},
+      {"variant": "Free", "steps": [{"kind": "disabled"}]},
+      {"variant": "OutOfService", "steps": [{"kind": "disabled"}]}]}],
+   "params": [{"ty": {"name": "LockerId", "kind": "named"}, "name": "id"}],
+   "name": "sweep",
+   "binds":
+   [{"name": "locker",
+     "map": {"name": "lockers", "kind": "state"},
+     "kind": "letKey",
+     "key": {"name": "id", "kind": "local"}}]}],
+ "state":
+ [{"ty":
+   {"value": {"name": "Locker", "kind": "named"},
+    "kind": "map",
+    "key": {"name": "LockerId", "kind": "named"}},
+   "name": "lockers",
+   "initial":
+   {"value": {"name": "Locker", "kind": "named"},
+    "kind": "mapLit",
+    "key": {"name": "LockerId", "kind": "named"},
+    "entries": []}},
+  {"ty": {"kind": "int"},
+   "name": "clock",
+   "initial": {"value": 0, "kind": "int"}},
+  {"ty": {"kind": "set", "elem": {"name": "Digest", "kind": "named"}},
+   "name": "usedCodes",
+   "initial":
+   {"kind": "setLit",
+    "items": [],
+    "elem": {"name": "Digest", "kind": "named"}}},
+  {"ty": {"kind": "set", "elem": {"name": "LockerId", "kind": "named"}},
+   "name": "alerts",
+   "initial":
+   {"kind": "setLit",
+    "items": [],
+    "elem": {"name": "LockerId", "kind": "named"}}}],
+ "settings":
+ [{"within": "locker-handbook/hold/late-collection",
+   "summary": "What happens when a recipient arrives after the hold ends",
+   "options":
+   [{"summary": "Keep the locker closed",
+     "stances":
+     [{"text": "Finds that a spent code opens no locker.",
+       "evidence": {"kind": "shownBy", "invariant": "usedCodesAreNotHeld"},
+       "actor": "courier"},
+      {"text": "Cannot collect a late parcel.",
+       "evidence": {"kind": "shownBy", "invariant": "noLateCollection"},
+       "actor": "recipient"}],
+     "name": "refuse"},
+    {"summary": "Open the locker anyway",
+     "stances":
+     [{"text": "Finds the locker free sooner.",
+       "evidence": {"kind": "notModeled"},
+       "actor": "courier"},
+      {"text": "Can still collect the parcel.",
+       "evidence": {"kind": "notModeled"},
+       "actor": "recipient"}],
+     "name": "allow"}],
+   "name": "lateCollection",
+   "default": "refuse",
+   "affects": ["courier", "recipient"]}],
+ "requirements":
+ [{"verified": true,
+   "title": "Reject a used pickup code",
+   "subject": {"name": "operator", "kind": "actor"},
+   "section": "4.1",
+   "quote": "The operator MUST reject a pickup code that has been used",
+   "level": "MUST",
+   "id": "locker-handbook/code/single-use",
+   "document": "locker-handbook",
+   "condition": "A pickup code is presented a second time"},
+  {"verified": true,
+   "title": "Refuse a late collection",
+   "subject": {"name": "operator", "kind": "actor"},
+   "section": "4.3",
+   "quote": "The operator SHOULD refuse to open the locker",
+   "level": "SHOULD",
+   "id": "locker-handbook/hold/late-collection",
+   "document": "locker-handbook",
+   "condition": "The hold period has ended"},
+  {"verified": false,
+   "under": "locker-handbook/hold/late-collection",
+   "title": "Tell the recipient why",
+   "subject": {"name": "recipient", "kind": "actor"},
+   "section": "4.3",
+   "quote": "tell the recipient that the hold ended",
+   "level": "none",
+   "id": "locker-handbook/hold/late-notice",
+   "document": "locker-handbook",
+   "condition": "A collection is refused"},
+  {"verified": false,
+   "title": "Read the parcel label",
+   "subject": {"kind": "unspecified"},
+   "section": "2",
+   "quote": "The label names the locker and the courier",
+   "level": "none",
+   "id": "pickup-guide/deposit/label",
+   "document": "pickup-guide",
+   "condition": "A parcel is deposited"}],
+ "parameters":
+ [{"ty": {"name": "ReceiptUrl", "kind": "named"},
+   "sample":
+   {"value": "https://lockers.example/receipts",
+    "type": "ReceiptUrl",
+    "kind": "text"},
+   "name": "receiptBase",
+   "checkedBy": "receiptBaseAllowed",
+   "basis": "locker/basis/label"},
+  {"ty": {"name": "CourierId", "kind": "named"}, "name": "supportCourier"}],
+ "invariants":
+ [{"name": "usedCodesAreNotHeld",
+   "formula":
+   {"set": {"map": {"name": "lockers", "kind": "state"}, "kind": "mapKeys"},
+    "param": "id",
+    "op": "forall",
+    "kind": "quantify",
+    "body":
+    {"scrutineeTy": {"name": "LockerState", "kind": "named"},
+     "scrutinee":
+     {"type": "Locker",
+      "target":
+      {"map": {"name": "lockers", "kind": "state"},
+       "kind": "mapGet",
+       "key": {"name": "id", "kind": "local"}},
+      "name": "state",
+      "kind": "field"},
+     "kind": "match",
+     "branches":
+     [{"variant": "Holding",
+       "body":
+       {"operand":
+        {"set": {"name": "usedCodes", "kind": "state"},
+         "kind": "contains",
+         "item": {"name": "held", "kind": "local"}},
+        "kind": "not"},
+       "binder": "held"},
+      {"variant": "Free", "body": {"value": true, "kind": "bool"}},
+      {"variant": "OutOfService", "body": {"value": true, "kind": "bool"}}]}},
+   "failsUnder": [],
+   "basis": "locker/basis/single-use"},
+  {"when": {"setting": "lateCollection", "option": "refuse"},
+   "name": "noLateCollection",
+   "formula":
+   {"set": {"kind": "happened", "event": "ParcelCollected"},
+    "param": "past",
+    "op": "forall",
+    "kind": "quantify",
+    "body":
+    {"right":
+     {"type": "Locker",
+      "target":
+      {"map": {"name": "lockers", "kind": "state"},
+       "kind": "mapGet",
+       "key":
+       {"type": "ParcelCollected",
+        "target": {"name": "past", "kind": "local"},
+        "name": "locker",
+        "kind": "field"}},
+      "name": "expiresAt",
+      "kind": "field"},
+     "op": "le",
+     "left":
+     {"type": "ParcelCollected",
+      "target": {"name": "past", "kind": "local"},
+      "name": "collectedAt",
+      "kind": "field"},
+     "kind": "binary"}},
+   "failsUnder":
+   [{"option": "allow", "counterexample": "lateCollectionAllowed"}],
+   "basis": "locker/basis/hold"}],
+ "history": ["ParcelStored", "ParcelCollected", "CodeRejected"],
+ "groups": [{"variables": ["lockers", "usedCodes"], "name": "records"}],
+ "functions":
+ [{"uses": [],
+   "summary": "Reports whether the locker is free",
+   "returns": {"kind": "bool"},
+   "params": [{"ty": {"name": "Locker", "kind": "named"}, "name": "locker"}],
+   "name": "isFree",
+   "body":
+   {"scrutineeTy": {"name": "LockerState", "kind": "named"},
+    "scrutinee":
+    {"type": "Locker",
+     "target": {"name": "locker", "kind": "local"},
+     "name": "state",
+     "kind": "field"},
+    "kind": "match",
+    "branches":
+    [{"variant": "Free", "body": {"value": true, "kind": "bool"}},
+     {"variant": "Holding",
+      "body": {"value": false, "kind": "bool"},
+      "binder": "held"},
+     {"variant": "OutOfService", "body": {"value": false, "kind": "bool"}}]},
+   "basis": "locker/basis/occupancy"},
+  {"uses": [],
+   "summary": "Reports whether the receipt address is usable",
+   "returns": {"kind": "bool"},
+   "params": [{"ty": {"name": "ReceiptUrl", "kind": "named"}, "name": "url"}],
+   "name": "receiptBaseAllowed",
+   "body":
+   {"operand":
+    {"right": {"value": "", "type": "ReceiptUrl", "kind": "text"},
+     "op": "eq",
+     "left": {"name": "url", "kind": "local"},
+     "kind": "binary"},
+    "kind": "not"}},
+  {"uses": [],
+   "summary": "Computes when a hold ends",
+   "returns": {"kind": "int"},
+   "params": [{"ty": {"kind": "int"}, "name": "now"}],
+   "name": "holdEnd",
+   "body":
+   {"right":
+    {"value": {"name": "holdDuration", "kind": "const"}, "kind": "seconds"},
+    "op": "add",
+    "left": {"name": "now", "kind": "local"},
+    "kind": "binary"},
+   "basis": "locker/basis/hold"},
+  {"uses": [],
+   "summary": "Records a deposit",
+   "returns":
+   {"ok": {"name": "ParcelStored", "kind": "named"},
+    "kind": "result",
+    "err": {"name": "Refusal", "kind": "named"}},
+   "params":
+   [{"ty": {"name": "Locker", "kind": "named"},
+     "requires":
+     {"text":
+      "isFree(locker) and (locker.expiresAt >= 0 or not locker.expiresAt = 0)",
+      "prop":
+      {"right":
+       {"right":
+        {"operand":
+         {"right": {"value": 0, "kind": "int"},
+          "op": "eq",
+          "left":
+          {"type": "Locker",
+           "target": {"name": "locker", "kind": "local"},
+           "name": "expiresAt",
+           "kind": "field"},
+          "kind": "compare"},
+         "kind": "not"},
+        "left":
+        {"right": {"value": 0, "kind": "int"},
+         "op": "ge",
+         "left":
+         {"type": "Locker",
+          "target": {"name": "locker", "kind": "local"},
+          "name": "expiresAt",
+          "kind": "field"},
+         "kind": "compare"},
+        "kind": "or"},
+       "left":
+       {"value":
+        {"kind": "call",
+         "fn": "isFree",
+         "args": [{"name": "locker", "kind": "local"}]},
+        "kind": "holds"},
+       "kind": "and"}},
+     "name": "locker"},
+    {"ty": {"name": "LockerId", "kind": "named"}, "name": "id"},
+    {"ty": {"name": "Digest", "kind": "named"}, "name": "digest"},
+    {"ty": {"kind": "int"}, "name": "now"}],
+   "name": "store",
+   "body":
+   {"whenTrue":
+    {"value": {"type": "Refusal", "name": "Expired", "kind": "variant"},
+     "okTy": {"name": "ParcelStored", "kind": "named"},
+     "kind": "err",
+     "errTy": {"name": "Refusal", "kind": "named"}},
+    "whenFalse":
+    {"value":
+     {"type": "ParcelStored",
+      "kind": "record",
+      "fields":
+      [{"value": {"name": "id", "kind": "local"}, "name": "locker"},
+       {"value": {"name": "digest", "kind": "local"}, "name": "digest"},
+       {"value": {"name": "now", "kind": "local"}, "name": "storedAt"}]},
+     "okTy": {"name": "ParcelStored", "kind": "named"},
+     "kind": "ok",
+     "errTy": {"name": "Refusal", "kind": "named"}},
+    "kind": "if",
+    "cond":
+    {"right": {"value": 0, "kind": "int"},
+     "op": "lt",
+     "left": {"name": "now", "kind": "local"},
+     "kind": "binary"}}},
+  {"uses": ["lateCollection"],
+   "summary": "Opens a locker for a pickup code",
+   "returns":
+   {"recorded": "CodeRejected",
+    "ok": {"name": "ParcelCollected", "kind": "named"},
+    "kind": "outcome",
+    "failures": ["WrongCode"],
+    "err": {"name": "Refusal", "kind": "named"}},
+   "params":
+   [{"ty": {"name": "Locker", "kind": "named"}, "name": "locker"},
+    {"ty": {"name": "LockerId", "kind": "named"}, "name": "id"},
+    {"ty": {"name": "PickupCode", "kind": "named"}, "name": "code"},
+    {"ty": {"kind": "int"}, "name": "now"}],
+   "name": "collect",
+   "body":
+   {"scrutineeTy": {"name": "LockerState", "kind": "named"},
+    "scrutinee":
+    {"type": "Locker",
+     "target": {"name": "locker", "kind": "local"},
+     "name": "state",
+     "kind": "field"},
+    "kind": "match",
+    "branches":
+    [{"variant": "Holding",
+      "body":
+      {"whenTrue":
+       {"whenTrue":
+        {"value":
+         {"type": "ParcelCollected",
+          "kind": "record",
+          "fields":
+          [{"value": {"name": "id", "kind": "local"}, "name": "locker"},
+           {"value": {"name": "now", "kind": "local"}, "name": "collectedAt"}]},
+         "recordedTy": "CodeRejected",
+         "okTy": {"name": "ParcelCollected", "kind": "named"},
+         "kind": "outcomeOk",
+         "errTy": {"name": "Refusal", "kind": "named"}},
+        "whenFalse":
+        {"recordedTy": "CodeRejected",
+         "okTy": {"name": "ParcelCollected", "kind": "named"},
+         "kind": "failed",
+         "error": {"type": "Refusal", "name": "Expired", "kind": "variant"},
+         "errTy": {"name": "Refusal", "kind": "named"}},
+        "kind": "if",
+        "cond":
+        {"kind": "marked",
+         "body":
+         {"right":
+          {"scrutineeTy": {"name": "lateCollection", "kind": "named"},
+           "scrutinee": {"name": "lateCollection", "kind": "setting"},
+           "kind": "match",
+           "branches":
+           [{"variant": "refuse", "body": {"value": false, "kind": "bool"}},
+            {"variant": "allow", "body": {"value": true, "kind": "bool"}}]},
+          "op": "or",
+          "left":
+          {"right":
+           {"type": "Locker",
+            "target": {"name": "locker", "kind": "local"},
+            "name": "expiresAt",
+            "kind": "field"},
+           "op": "le",
+           "left": {"name": "now", "kind": "local"},
+           "kind": "binary"},
+          "kind": "binary"},
+         "basis": "locker/basis/hold"}},
+       "whenFalse":
+       {"recordedTy": "CodeRejected",
+        "okTy": {"name": "ParcelCollected", "kind": "named"},
+        "kind": "recorded",
+        "event":
+        {"type": "CodeRejected",
+         "kind": "record",
+         "fields":
+         [{"value": {"name": "id", "kind": "local"}, "name": "locker"}]},
+        "error": {"type": "Refusal", "name": "WrongCode", "kind": "variant"},
+        "errTy": {"name": "Refusal", "kind": "named"}},
+       "kind": "if",
+       "cond":
+       {"right": {"name": "held", "kind": "local"},
+        "op": "eq",
+        "left":
+        {"name": "digest",
+         "kind": "external",
+         "args": [{"name": "code", "kind": "local"}]},
+        "kind": "binary"}},
+      "binder": "held"},
+     {"variant": "Free",
+      "body":
+      {"recordedTy": "CodeRejected",
+       "okTy": {"name": "ParcelCollected", "kind": "named"},
+       "kind": "failed",
+       "error": {"type": "Refusal", "name": "NotStored", "kind": "variant"},
+       "errTy": {"name": "Refusal", "kind": "named"}}},
+     {"variant": "OutOfService",
+      "body":
+      {"recordedTy": "CodeRejected",
+       "okTy": {"name": "ParcelCollected", "kind": "named"},
+       "kind": "failed",
+       "error": {"type": "Refusal", "name": "NotStored", "kind": "variant"},
+       "errTy": {"name": "Refusal", "kind": "named"}}}]}},
+  {"uses": [],
+   "summary": "Returns the courier of the parcel",
+   "returns":
+   {"kind": "option", "inner": {"name": "CourierId", "kind": "named"}},
+   "params": [{"ty": {"name": "Locker", "kind": "named"}, "name": "locker"}],
+   "name": "courierOf",
+   "body":
+   {"type": "Locker",
+    "target": {"name": "locker", "kind": "local"},
+    "name": "courier",
+    "kind": "field"}},
+  {"uses": [],
+   "summary": "Reports whether the courier brought the parcel",
+   "returns": {"kind": "bool"},
+   "params":
+   [{"ty": {"name": "Locker", "kind": "named"}, "name": "locker"},
+    {"ty": {"name": "CourierId", "kind": "named"}, "name": "courier"}],
+   "name": "broughtBy",
+   "body":
+   {"scrutineeTy":
+    {"kind": "option", "inner": {"name": "CourierId", "kind": "named"}},
+    "scrutinee":
+    {"kind": "call",
+     "fn": "courierOf",
+     "args": [{"name": "locker", "kind": "local"}]},
+    "kind": "match",
+    "branches":
+    [{"variant": "Some",
+      "body":
+      {"right": {"name": "courier", "kind": "local"},
+       "op": "eq",
+       "left": {"name": "holder", "kind": "local"},
+       "kind": "binary"},
+      "binder": "holder"},
+     {"variant": "None", "body": {"value": false, "kind": "bool"}}]}},
+  {"uses": [],
+   "summary": "Returns the locker that a label names",
+   "returns":
+   {"ok": {"name": "LockerId", "kind": "named"},
+    "kind": "result",
+    "err": {"name": "LabelError", "kind": "named"}},
+   "params": [{"ty": {"name": "LabelText", "kind": "named"}, "name": "label"}],
+   "name": "labelLocker",
+   "body":
+   {"scrutineeTy":
+    {"ok": {"name": "Label", "kind": "named"},
+     "kind": "result",
+     "err": {"name": "LabelError", "kind": "named"}},
+    "scrutinee":
+    {"name": "readLabel",
+     "kind": "external",
+     "args": [{"name": "label", "kind": "local"}]},
+    "kind": "match",
+    "branches":
+    [{"variant": "ok",
+      "body":
+      {"value":
+       {"type": "Label",
+        "target": {"name": "parsed", "kind": "local"},
+        "name": "locker",
+        "kind": "field"},
+       "okTy": {"name": "LockerId", "kind": "named"},
+       "kind": "ok",
+       "errTy": {"name": "LabelError", "kind": "named"}},
+      "binder": "parsed"},
+     {"variant": "error",
+      "body":
+      {"value": {"name": "failure", "kind": "local"},
+       "okTy": {"name": "LockerId", "kind": "named"},
+       "kind": "err",
+       "errTy": {"name": "LabelError", "kind": "named"}},
+      "binder": "failure"}]}},
+  {"uses": [],
+   "summary": "Reports whether a label can be read",
+   "returns": {"kind": "bool"},
+   "params": [{"ty": {"name": "LabelText", "kind": "named"}, "name": "label"}],
+   "name": "labelAccepted",
+   "body":
+   {"scrutineeTy":
+    {"ok": {"name": "Label", "kind": "named"},
+     "kind": "result",
+     "err": {"name": "LabelError", "kind": "named"}},
+    "scrutinee":
+    {"name": "readLabel",
+     "kind": "external",
+     "args": [{"name": "label", "kind": "local"}]},
+    "kind": "match",
+    "branches":
+    [{"variant": "ok",
+      "body": {"value": true, "kind": "bool"},
+      "binder": "parsed"},
+     {"variant": "Unreadable", "body": {"value": false, "kind": "bool"}},
+     {"variant": "Unknown", "body": {"value": false, "kind": "bool"}}]}},
+  {"uses": [],
+   "summary": "Reports whether a code is one of the candidates",
+   "returns": {"kind": "bool"},
+   "params":
+   [{"ty":
+     {"kind": "set",
+      "elem":
+      {"kind": "option", "inner": {"name": "PickupCode", "kind": "named"}}},
+     "name": "codes"},
+    {"ty": {"name": "PickupCode", "kind": "named"}, "name": "code"}],
+   "name": "codeListed",
+   "body":
+   {"set": {"name": "codes", "kind": "local"},
+    "kind": "contains",
+    "item": {"value": {"name": "code", "kind": "local"}, "kind": "some"}}},
+  {"uses": [],
+   "summary": "Reports whether every listed locker exists",
+   "returns": {"kind": "bool"},
+   "params":
+   [{"ty":
+     {"value": {"name": "Locker", "kind": "named"},
+      "kind": "map",
+      "key": {"name": "LockerId", "kind": "named"}},
+     "name": "lockers"},
+    {"ty": {"kind": "set", "elem": {"name": "LockerId", "kind": "named"}},
+     "name": "ids"}],
+   "name": "known",
+   "body":
+   {"right":
+    {"right":
+     {"right": {"value": 1, "kind": "int"},
+      "op": "gt",
+      "left": {"value": 2, "kind": "int"},
+      "kind": "binary"},
+     "op": "implies",
+     "left":
+     {"set": {"name": "ids", "kind": "local"},
+      "param": "other",
+      "op": "exists",
+      "kind": "quantify",
+      "body":
+      {"right": {"value": "L1", "type": "LockerId", "kind": "text"},
+       "op": "eq",
+       "left": {"name": "other", "kind": "local"},
+       "kind": "binary"}},
+     "kind": "binary"},
+    "op": "and",
+    "left":
+    {"set": {"name": "ids", "kind": "local"},
+     "param": "id",
+     "op": "forall",
+     "kind": "quantify",
+     "body":
+     {"set": {"map": {"name": "lockers", "kind": "local"}, "kind": "mapKeys"},
+      "kind": "contains",
+      "item": {"name": "id", "kind": "local"}}},
+    "kind": "binary"}},
+  {"uses": [],
+   "summary": "Returns the locker with a parcel in it",
+   "returns": {"name": "Locker", "kind": "named"},
+   "params":
+   [{"ty": {"name": "Locker", "kind": "named"}, "name": "locker"},
+    {"ty": {"name": "Digest", "kind": "named"}, "name": "digest"}],
+   "name": "filled",
+   "body":
+   {"updates":
+    [{"value":
+      {"type": "LockerState",
+       "payload": {"name": "digest", "kind": "local"},
+       "name": "Holding",
+       "kind": "variant"},
+      "name": "state"}],
+    "type": "Locker",
+    "target": {"name": "locker", "kind": "local"},
+    "kind": "with"}},
+  {"uses": [],
+   "summary": "Adds the spare locker to a set of lockers",
+   "returns":
+   {"value": {"name": "Locker", "kind": "named"},
+    "kind": "map",
+    "key": {"name": "LockerId", "kind": "named"}},
+   "params":
+   [{"ty":
+     {"value": {"name": "Locker", "kind": "named"},
+      "kind": "map",
+      "key": {"name": "LockerId", "kind": "named"}},
+     "name": "lockers"},
+    {"ty": {"name": "LockerId", "kind": "named"}, "name": "id"}],
+   "name": "withSpare",
+   "body":
+   {"value":
+    {"map": {"name": "spareLockers", "kind": "const"},
+     "kind": "mapGet",
+     "key": {"name": "id", "kind": "local"}},
+    "map": {"name": "lockers", "kind": "local"},
+    "kind": "mapPut",
+    "key": {"name": "id", "kind": "local"}}},
+  {"uses": [],
+   "summary": "Adds the sample lockers",
+   "returns": {"kind": "set", "elem": {"name": "LockerId", "kind": "named"}},
+   "params":
+   [{"ty": {"kind": "set", "elem": {"name": "LockerId", "kind": "named"}},
+     "name": "ids"}],
+   "name": "withSamples",
+   "body":
+   {"right": {"name": "sampleLockers", "kind": "choices"},
+    "left": {"name": "ids", "kind": "local"},
+    "kind": "union"}},
+  {"uses": [],
+   "summary": "Reports whether the courier handles support",
+   "returns": {"kind": "bool"},
+   "params":
+   [{"ty": {"name": "CourierId", "kind": "named"}, "name": "courier"}],
+   "name": "isSupport",
+   "body":
+   {"right": {"value": 1, "kind": "int"},
+    "op": "ge",
+    "left":
+    {"whenTrue": {"value": 1, "kind": "int"},
+     "whenFalse": {"value": 0, "kind": "int"},
+     "kind": "if",
+     "cond":
+     {"right": {"name": "supportCourier", "kind": "parameter"},
+      "op": "eq",
+      "left": {"name": "courier", "kind": "local"},
+      "kind": "binary"}},
+    "kind": "binary"}}],
+ "format": "saniwa.ir",
+ "externals":
+ [{"summary": "Computes the digest of a pickup code",
+   "returns": {"name": "Digest", "kind": "named"},
+   "params": [{"ty": {"name": "PickupCode", "kind": "named"}, "name": "code"}],
+   "name": "digest",
+   "basis": "locker/basis/single-use"},
+  {"summary": "Splits a parcel label into its parts",
+   "returns":
+   {"ok": {"name": "Label", "kind": "named"},
+    "kind": "result",
+    "err": {"name": "LabelError", "kind": "named"}},
+   "params": [{"ty": {"name": "LabelText", "kind": "named"}, "name": "label"}],
+   "name": "readLabel",
+   "basis": "locker/basis/label"}],
+ "events":
+ [{"name": "ParcelStored",
+   "maker": "store",
+   "fields":
+   [{"ty": {"name": "LockerId", "kind": "named"}, "name": "locker"},
+    {"ty": {"name": "Digest", "kind": "named"}, "name": "digest"},
+    {"ty": {"kind": "int"}, "name": "storedAt"}]},
+  {"name": "ParcelCollected",
+   "maker": "collect",
+   "fields":
+   [{"ty": {"name": "LockerId", "kind": "named"}, "name": "locker"},
+    {"ty": {"kind": "int"}, "name": "collectedAt"}]},
+  {"name": "CodeRejected",
+   "maker": "collect",
+   "fields":
+   [{"ty": {"name": "LockerId", "kind": "named"}, "name": "locker"}]}],
+ "documents":
+ [{"version": "3",
+   "url": "https://example.org/locker-handbook",
+   "title": "Parcel Locker Operator Handbook",
+   "status": "standard",
+   "keywords":
+   {"statement": "are to be interpreted as described in RFC 2119",
+    "section": "1.2"},
+   "id": "locker-handbook",
+   "date": "2026-04-01"},
+  {"version": "draft-02",
+   "url": "https://example.org/pickup-guide-02",
+   "title": "Courier Pickup Guide",
+   "status": "draft",
+   "id": "pickup-guide",
+   "date": "2026-09-01"}],
+ "designDecisions":
+ [{"summary": "A locker holds at most one parcel",
+   "relates": ["locker-handbook/code/single-use"],
+   "reason": "A pickup code opens one door",
+   "id": "locker/design/one-parcel"}],
+ "counterexamples":
+ [{"steps":
+   [{"args":
+     [{"value": {"value": "L1", "type": "LockerId", "kind": "text"},
+       "name": "id"},
+      {"value":
+       {"value": {"value": "A1b2C3d4", "type": "PickupCode", "kind": "text"},
+        "kind": "some"},
+       "name": "attempt"}],
+     "action": "collectParcel"}],
+   "start":
+   [{"variable": "lockers",
+     "value":
+     {"value": {"name": "Locker", "kind": "named"},
+      "kind": "mapLit",
+      "key": {"name": "LockerId", "kind": "named"},
+      "entries":
+      [{"value":
+        {"type": "Locker",
+         "kind": "record",
+         "fields":
+         [{"value":
+           {"type": "LockerState",
+            "payload":
+            {"name": "digest",
+             "kind": "external",
+             "args":
+             [{"value": "A1b2C3d4", "type": "PickupCode", "kind": "text"}]},
+            "name": "Holding",
+            "kind": "variant"},
+           "name": "state"},
+          {"value": {"value": 0, "kind": "int"}, "name": "expiresAt"},
+          {"value":
+           {"value": {"value": "c-1", "type": "CourierId", "kind": "text"},
+            "kind": "some"},
+           "name": "courier"}]},
+        "key": {"value": "L1", "type": "LockerId", "kind": "text"}}]}},
+    {"variable": "clock", "value": {"value": 1, "kind": "int"}}],
+   "settings": [{"setting": "lateCollection", "option": "allow"}],
+   "name": "lateCollectionAllowed"}],
+ "constants":
+ [{"value": {"seconds": 259200, "kind": "duration"},
+   "ty": {"name": "Duration", "kind": "named"},
+   "name": "holdDuration",
+   "basis": "locker/basis/hold"},
+  {"value":
+   {"kind": "setLit",
+    "items": [{"value": "c-1", "type": "CourierId", "kind": "text"}],
+    "elem": {"name": "CourierId", "kind": "named"}},
+   "ty": {"kind": "set", "elem": {"name": "CourierId", "kind": "named"}},
+   "name": "couriers",
+   "basis": "locker/basis/label"},
+  {"value":
+   {"value": {"name": "Locker", "kind": "named"},
+    "kind": "mapLit",
+    "key": {"name": "LockerId", "kind": "named"},
+    "entries":
+    [{"value":
+      {"type": "Locker",
+       "kind": "record",
+       "fields":
+       [{"value":
+         {"type": "LockerState", "name": "OutOfService", "kind": "variant"},
+         "name": "state"},
+        {"value": {"value": 0, "kind": "int"}, "name": "expiresAt"},
+        {"value":
+         {"kind": "none", "inner": {"name": "CourierId", "kind": "named"}},
+         "name": "courier"}]},
+      "key": {"value": "spare", "type": "LockerId", "kind": "text"}}]},
+   "ty":
+   {"value": {"name": "Locker", "kind": "named"},
+    "kind": "map",
+    "key": {"name": "LockerId", "kind": "named"}},
+   "name": "spareLockers",
+   "basis": "locker/basis/occupancy"}],
+ "claims":
+ [{"variables":
+   [{"ty": {"name": "LabelText", "kind": "named"}, "name": "label"}],
+   "title": "An unreadable label names no locker",
+   "proof": "pending",
+   "premise":
+   {"operand":
+    {"value":
+     {"kind": "call",
+      "fn": "labelAccepted",
+      "args": [{"name": "label", "kind": "local"}]},
+     "kind": "holds"},
+    "kind": "not"},
+   "conclusion":
+   {"value":
+    {"kind": "call",
+     "fn": "labelLocker",
+     "args": [{"name": "label", "kind": "local"}]},
+    "kind": "isError"}},
+  {"variables":
+   [{"ty": {"name": "LockerId", "kind": "named"}, "name": "id"},
+    {"ty": {"name": "PickupCode", "kind": "named"}, "name": "code"}],
+   "title": "An unknown locker cannot be opened",
+   "proof": "external",
+   "premise":
+   {"operand":
+    {"value":
+     {"set": {"map": {"name": "lockers", "kind": "state"}, "kind": "mapKeys"},
+      "kind": "contains",
+      "item": {"name": "id", "kind": "local"}},
+     "kind": "holds"},
+    "kind": "not"},
+   "conclusion":
+   {"transition": "handOver",
+    "kind": "isDisabled",
+    "args":
+    [{"name": "id", "kind": "local"}, {"name": "code", "kind": "local"}]}},
+  {"variables":
+   [{"ty": {"kind": "int"}, "name": "first"},
+    {"ty": {"kind": "int"}, "name": "second"}],
+   "title": "A later deposit has a later end",
+   "proof": "pending",
+   "premise":
+   {"right": {"name": "second", "kind": "local"},
+    "op": "lt",
+    "left": {"name": "first", "kind": "local"},
+    "kind": "compare"},
+   "conclusion":
+   {"right":
+    {"right":
+     {"right": {"name": "first", "kind": "local"},
+      "op": "le",
+      "left": {"name": "second", "kind": "local"},
+      "kind": "compare"},
+     "left":
+     {"right": {"name": "first", "kind": "local"},
+      "op": "gt",
+      "left": {"name": "second", "kind": "local"},
+      "kind": "compare"},
+     "kind": "or"},
+    "left":
+    {"right":
+     {"kind": "call",
+      "fn": "holdEnd",
+      "args": [{"name": "second", "kind": "local"}]},
+     "op": "lt",
+     "left":
+     {"kind": "call",
+      "fn": "holdEnd",
+      "args": [{"name": "first", "kind": "local"}]},
+     "kind": "compare"},
+    "kind": "and"}}],
+ "choices":
+ [{"value":
+   {"kind": "setLit",
+    "items":
+    [{"kind": "none", "inner": {"name": "PickupCode", "kind": "named"}},
+     {"value": {"value": "A1b2C3d4", "type": "PickupCode", "kind": "text"},
+      "kind": "some"}],
+    "elem":
+    {"kind": "option", "inner": {"name": "PickupCode", "kind": "named"}}},
+   "ty":
+   {"kind": "set",
+    "elem":
+    {"kind": "option", "inner": {"name": "PickupCode", "kind": "named"}}},
+   "name": "sampleCodes"},
+  {"value":
+   {"kind": "setLit",
+    "items":
+    [{"value": "L1", "type": "LockerId", "kind": "text"},
+     {"value": "L2", "type": "LockerId", "kind": "text"}],
+    "elem": {"name": "LockerId", "kind": "named"}},
+   "ty": {"kind": "set", "elem": {"name": "LockerId", "kind": "named"}},
+   "name": "sampleLockers",
+   "basis": "locker/basis/occupancy"}],
+ "bases":
+ [{"title": "A pickup code works once",
+   "items":
+   [{"treatment": {"kind": "asRequired"},
+     "kind": "requirement",
+     "id": "locker-handbook/code/single-use"}],
+   "id": "locker/basis/single-use"},
+  {"title": "A parcel is held for a limited time",
+   "items":
+   [{"treatment":
+     {"reason": "The model does not send notices", "kind": "partial"},
+     "kind": "requirement",
+     "id": "locker-handbook/hold/late-collection"}],
+   "id": "locker/basis/hold"},
+  {"title": "A label names its locker",
+   "items":
+   [{"treatment":
+     {"reason": "An unreadable label is refused", "kind": "stricter"},
+     "kind": "requirement",
+     "id": "pickup-guide/deposit/label"}],
+   "id": "locker/basis/label"},
+  {"title": "One locker holds one parcel",
+   "items": [{"kind": "decision", "id": "locker/design/one-parcel"}],
+   "id": "locker/basis/occupancy"}],
+ "applications":
+ [{"unchanged": ["clock", "usedCodes", "alerts"],
+   "steps":
+   [{"variable": "lockers",
+     "value":
+     {"value":
+      {"updates":
+       [{"value":
+         {"type": "LockerState",
+          "payload":
+          {"type": "ParcelStored",
+           "target": {"name": "stored", "kind": "local"},
+           "name": "digest",
+           "kind": "field"},
+          "name": "Holding",
+          "kind": "variant"},
+         "name": "state"},
+        {"value":
+         {"kind": "call",
+          "fn": "holdEnd",
+          "args":
+          [{"type": "ParcelStored",
+            "target": {"name": "stored", "kind": "local"},
+            "name": "storedAt",
+            "kind": "field"}]},
+         "name": "expiresAt"}],
+       "type": "Locker",
+       "target":
+       {"map": {"name": "lockers", "kind": "state"},
+        "kind": "mapGet",
+        "key":
+        {"type": "ParcelStored",
+         "target": {"name": "stored", "kind": "local"},
+         "name": "locker",
+         "kind": "field"}},
+       "kind": "with"},
+      "map": {"name": "lockers", "kind": "state"},
+      "kind": "mapPut",
+      "key":
+      {"type": "ParcelStored",
+       "target": {"name": "stored", "kind": "local"},
+       "name": "locker",
+       "kind": "field"}},
+     "kind": "assign"}],
+   "event": "ParcelStored",
+   "binder": "stored"},
+  {"unchanged": ["clock", "alerts"],
+   "steps":
+   [{"variable": "lockers",
+     "value":
+     {"value":
+      {"updates":
+       [{"value": {"type": "LockerState", "name": "Free", "kind": "variant"},
+         "name": "state"}],
+       "type": "Locker",
+       "target":
+       {"map": {"name": "lockers", "kind": "state"},
+        "kind": "mapGet",
+        "key":
+        {"type": "ParcelCollected",
+         "target": {"name": "collected", "kind": "local"},
+         "name": "locker",
+         "kind": "field"}},
+       "kind": "with"},
+      "map": {"name": "lockers", "kind": "state"},
+      "kind": "mapPut",
+      "key":
+      {"type": "ParcelCollected",
+       "target": {"name": "collected", "kind": "local"},
+       "name": "locker",
+       "kind": "field"}},
+     "kind": "assign"},
+    {"variable": "usedCodes",
+     "value":
+     {"scrutineeTy": {"name": "LockerState", "kind": "named"},
+      "scrutinee":
+      {"type": "Locker",
+       "target":
+       {"map": {"name": "lockers", "kind": "state"},
+        "kind": "mapGet",
+        "key":
+        {"type": "ParcelCollected",
+         "target": {"name": "collected", "kind": "local"},
+         "name": "locker",
+         "kind": "field"}},
+       "name": "state",
+       "kind": "field"},
+      "kind": "match",
+      "branches":
+      [{"variant": "Holding",
+        "body":
+        {"right":
+         {"kind": "setLit",
+          "items": [{"name": "spent", "kind": "local"}],
+          "elem": {"name": "Digest", "kind": "named"}},
+         "left": {"name": "usedCodes", "kind": "state"},
+         "kind": "union"},
+        "binder": "spent"},
+       {"variant": "Free", "body": {"name": "usedCodes", "kind": "state"}},
+       {"variant": "OutOfService",
+        "body": {"name": "usedCodes", "kind": "state"}}]},
+     "kind": "assign"}],
+   "event": "ParcelCollected",
+   "binder": "collected"},
+  {"unchanged": ["lockers", "clock", "usedCodes"],
+   "steps":
+   [{"variable": "alerts",
+     "value":
+     {"right":
+      {"kind": "setLit",
+       "items":
+       [{"type": "CodeRejected",
+         "target": {"name": "rejected", "kind": "local"},
+         "name": "locker",
+         "kind": "field"}],
+       "elem": {"name": "LockerId", "kind": "named"}},
+      "left": {"name": "alerts", "kind": "state"},
+      "kind": "union"},
+     "kind": "assign"}],
+   "event": "CodeRejected",
+   "binder": "rejected"}],
+ "actors":
+ [{"title": "Courier", "name": "courier"},
+  {"title": "Recipient", "name": "recipient"},
+  {"title": "Locker operator", "name": "operator"}],
+ "actions":
+ [{"usesHistory": true,
+   "uses": [],
+   "summary": "A courier deposits a parcel",
+   "steps":
+   [{"transition": "deposit",
+     "kind": "run",
+     "args":
+     [{"name": "id", "kind": "local"}, {"name": "digest", "kind": "local"}]}],
+   "name": "depositParcel",
+   "binds":
+   [{"name": "id",
+     "kind": "pick",
+     "generated": false,
+     "from": {"map": {"name": "lockers", "kind": "state"}, "kind": "mapKeys"}},
+    {"name": "code",
+     "kind": "pick",
+     "generated": true,
+     "from":
+     {"kind": "setLit",
+      "items": [{"value": "A1b2C3d4", "type": "PickupCode", "kind": "text"}],
+      "elem": {"name": "PickupCode", "kind": "named"}}},
+    {"value":
+     {"name": "digest",
+      "kind": "external",
+      "args": [{"name": "code", "kind": "local"}]},
+     "name": "digest",
+     "kind": "let"}],
+   "attacker": false},
+  {"usesHistory": true,
+   "uses": ["lateCollection"],
+   "summary": "A recipient enters a code",
+   "steps":
+   [{"scrutineeTy":
+     {"kind": "option", "inner": {"name": "PickupCode", "kind": "named"}},
+     "scrutinee": {"name": "attempt", "kind": "local"},
+     "kind": "match",
+     "branches":
+     [{"variant": "Some",
+       "steps":
+       [{"transition": "handOver",
+         "kind": "run",
+         "args":
+         [{"name": "id", "kind": "local"}, {"name": "code", "kind": "local"}],
+         "additional":
+         {"steps":
+          [{"variable": "alerts",
+            "value":
+            {"right":
+             {"kind": "setLit",
+              "items": [{"name": "late", "kind": "local"}],
+              "elem": {"name": "LockerId", "kind": "named"}},
+             "left": {"name": "alerts", "kind": "state"},
+             "kind": "union"},
+            "kind": "assign"}],
+          "binder": "late"}}],
+       "binder": "code"},
+      {"variant": "None", "steps": [{"kind": "disabled"}]}]}],
+   "name": "collectParcel",
+   "binds":
+   [{"name": "id",
+     "kind": "pick",
+     "generated": false,
+     "from": {"map": {"name": "lockers", "kind": "state"}, "kind": "mapKeys"}},
+    {"name": "attempt",
+     "kind": "pick",
+     "generated": false,
+     "from": {"name": "sampleCodes", "kind": "choices"}}],
+   "attacker": false},
+  {"usesHistory": true,
+   "uses": ["lateCollection"],
+   "summary": "An attacker guesses a code",
+   "steps":
+   [{"transition": "handOver",
+     "kind": "run",
+     "args":
+     [{"name": "id", "kind": "local"}, {"name": "guess", "kind": "local"}]}],
+   "name": "guessCode",
+   "binds":
+   [{"name": "id",
+     "kind": "pick",
+     "generated": false,
+     "from": {"map": {"name": "lockers", "kind": "state"}, "kind": "mapKeys"}},
+    {"name": "guess",
+     "kind": "pick",
+     "generated": true,
+     "from":
+     {"kind": "setLit",
+      "items": [{"value": "zzzzzzzz", "type": "PickupCode", "kind": "text"}],
+      "elem": {"name": "PickupCode", "kind": "named"}}}],
+   "attacker": true},
+  {"usesHistory": false,
+   "uses": [],
+   "summary": "Time passes",
+   "steps":
+   [{"transition": "tick",
+     "kind": "run",
+     "args": [{"name": "amount", "kind": "local"}]}],
+   "response": {"reason": "Nobody sends a request", "kind": "withoutResponse"},
+   "name": "passTime",
+   "binds":
+   [{"name": "amount",
+     "kind": "pick",
+     "generated": false,
+     "from":
+     {"kind": "setLit",
+      "items":
+      [{"value": 3600, "kind": "int"}, {"value": 259201, "kind": "int"}],
+      "elem": {"kind": "int"}}}],
+   "attacker": false},
+  {"usesHistory": false,
+   "uses": [],
+   "summary": "The operator empties an expired locker",
+   "steps":
+   [{"transition": "sweep",
+     "kind": "run",
+     "args": [{"name": "id", "kind": "local"}]}],
+   "name": "collectExpired",
+   "binds":
+   [{"name": "id",
+     "kind": "pick",
+     "generated": false,
+     "from": {"map": {"name": "lockers", "kind": "state"}, "kind": "mapKeys"}}],
+   "attacker": false}]}
