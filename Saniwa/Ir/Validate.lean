@@ -666,7 +666,8 @@ private def settings (m : Model) : M Unit :=
     | none => report s!"{path}.within" s!"unknown requirement \"{s.within}\""
     | some r =>
       let chain := underChain m.requirements m.requirements.length r
-      ensure (!chain.any (·.level.mandatory)) s!"{path}.within"
+      let strength := (chain.map (·.level)).find? (· != Level.none)
+      ensure (!strength.any (·.mandatory)) s!"{path}.within"
         s!"requirement \"{s.within}\" is mandatory, so it cannot be made a setting"
     unique "actor" (entries s!"{path}.affects" "" id s.affects)
     each s!"{path}.affects" s.affects fun p a =>

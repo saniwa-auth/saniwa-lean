@@ -317,6 +317,7 @@ def lower (stateVars : List String) (decls : Array Core.Decl) : Except (List Str
     | .action d => if expressibleAction find d then none else some d.name
     | .invariant _ name _ formula usesHistory =>
       if usesHistory || formula.subexprs.any (· matches .happened ..) then some name else none
+    | .source s => some s.label
     | _ => none
   if rejected.isEmpty then
     .ok <| Json.mkObj

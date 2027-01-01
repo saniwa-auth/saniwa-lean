@@ -146,13 +146,13 @@ structure Actor where
 
 inductive Level where
   | must | mustNot | required | shall | shallNot
-  | should | shouldNot | recommended | may | optional
+  | should | shouldNot | recommended | notRecommended | may | optional
   | none
   deriving Inhabited, BEq
 
 def Level.mandatory : Level → Bool
   | .must | .mustNot | .required | .shall | .shallNot => true
-  | .should | .shouldNot | .recommended | .may | .optional | .none => false
+  | .should | .shouldNot | .recommended | .notRecommended | .may | .optional | .none => false
 
 inductive Subject where
   | unspecified

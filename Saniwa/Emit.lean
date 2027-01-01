@@ -12,7 +12,7 @@ def decl : Core.Decl → CommandElabM Bool
     claimDecl ref title overState vars premise conclusion
   | .event name fields _ => eventDecl name fields
   | .history events => historyDecl events
-  | .group .. => return true
+  | .group .. | .source .. => return true
   | .on ref event binder body _ => onDecl ref event binder body
 
 end Saniwa.Emit

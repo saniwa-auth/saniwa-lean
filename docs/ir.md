@@ -129,7 +129,7 @@ The following notation describes objects. `T` stands for a type, `E` for an expr
 Only the following keys can be absent. Every other key is required.
 
 - `keywords` of a document: the document declares no requirement keywords. Every requirement of the document has the level `none`.
-- `under` of a requirement: the requirement takes no strength from another requirement.
+- `under` of a requirement: the requirement has no parent, so its own `level` is its strength.
 - `charset` of a text type: the type restricts no characters.
 - `length` of a text type: the type restricts no length.
 - `basis` of a type, a set of choices, a parameter, or a function: the model records no basis for the declaration.
@@ -302,7 +302,7 @@ Claims and `requires` conditions use propositions.
 
 A subject is `{"kind":"unspecified"}` or `{"kind":"actor","name":String}`.
 
-A level is `MUST`, `MUST NOT`, `REQUIRED`, `SHALL`, `SHALL NOT`, `SHOULD`, `SHOULD NOT`, `RECOMMENDED`, `MAY`, `OPTIONAL`, or `none`. `under` names a requirement of the same document whose strength also applies. A requirement is mandatory when it or any requirement up its `under` chain has `MUST`, `MUST NOT`, `REQUIRED`, `SHALL`, or `SHALL NOT`.
+A level is `MUST`, `MUST NOT`, `REQUIRED`, `SHALL`, `SHALL NOT`, `SHOULD`, `SHOULD NOT`, `RECOMMENDED`, `NOT RECOMMENDED`, `MAY`, `OPTIONAL`, or `none`. `under` names a parent requirement of the same document. The strength of a requirement is its own `level` when that level is not `none`. When the level is `none`, the strength is the first level other than `none` up the `under` chain, and it is `none` when the chain has no such level. A requirement is mandatory when its strength is `MUST`, `MUST NOT`, `REQUIRED`, `SHALL`, or `SHALL NOT`.
 
 ### Bases
 
