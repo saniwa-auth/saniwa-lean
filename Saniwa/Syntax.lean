@@ -3,6 +3,7 @@ import Saniwa.Deps
 import Saniwa.ToCore
 import Saniwa.Emit
 import Saniwa.Ir
+import Saniwa.Ir.Lower
 import Saniwa.ToCore.Sources
 open Lean Elab Command Parser
 
@@ -310,6 +311,23 @@ elab "#saniwa_ir " path:str : command => do
     let omitted := Ir.omitted (Env.coreDecls env)
     unless omitted.isEmpty do
       logInfo s!"the intermediate representation does not include these declarations: {", ".intercalate omitted}"
+
+elab "#saniwa_model " path:str : command => do
+  let refusal := "the model cannot be written"
+  requireNothingWaiting refusal
+  let failed := (← getLocal).failed.reverse.eraseDups
+  unless failed.isEmpty do
+    throwError "{refusal}, because these declarations have errors: {", ".intercalate failed}"
+  for (event, ref, maker) in ← unsealed (← getLocal) do
+    throwError "{refusal}, because {noMaker event ref maker}"
+  let env ← getEnv
+  if let message :: _ := Env.clashes env then throwError "{refusal}, because of a {message}"
+  match Ir.Lower.model (registry env).bases.toList (Env.coreDecls env).toArray with
+  | .error reason => throwError "{refusal}, because {reason}"
+  | .ok model =>
+    match Ir.Lower.serialize model with
+    | .error reason => throwError "{refusal}, because of an {reason}"
+    | .ok text => IO.FS.writeFile path.getString text
 
 private def reachableTheorems (env : Environment) : List TheoremVal :=
   let imported := (env.header.moduleNames.zip env.header.moduleData).toList.flatMap

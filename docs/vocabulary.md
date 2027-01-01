@@ -179,6 +179,8 @@ A basis is optional for `identifier`, `enum`, `union`, `record`, `choices`, and 
 
 ## Intermediate representation
 
-The command `#saniwa_ir` writes the [intermediate representation](ir.md). The output does not yet include declared types, constants, choices, or state. The command lists the declarations that it leaves out.
+The command `#saniwa_model` writes the [intermediate representation](ir.md), including declared types, constants, choices, state, and sources. [Writing a model](ir.md#writing-a-model) describes the command and the cases that it refuses. A model for this command declares all of its vocabulary. It cannot use types or values that are written in Lean.
 
-The command fails when a rule, an action, or an invariant uses a constant, a set of choices, a string, or a map written as `{...}`. The output cannot express these values yet.
+The older command `#saniwa_ir` writes a different form. Its output does not yet include declared types, constants, choices, or state. The command lists the declarations that it leaves out.
+
+The command `#saniwa_ir` fails when a rule, an action, or an invariant uses a constant, a set of choices, a string, or a map written as `{...}`. The output cannot express these values yet.

@@ -10,6 +10,35 @@ The Lean types in `Saniwa/Ir/Types.lean` are the normative definition of the sha
 
 The `format` key is always `"saniwa.ir"`. The `version` key is `0` while the format is incomplete. A version `0` document can change shape without a new version number.
 
+## Writing a model
+
+The command `#saniwa_model` writes one document for every loaded declaration, including the declarations of imported modules.
+
+```text
+import Saniwa.Load
+
+load_model "Lending.lean"
+
+#saniwa_model "lending.json"
+```
+
+The `externals`, `parameters`, `settings`, and `counterexamples` arrays are empty, because a model cannot declare these yet. The bases are sorted by ID. The other arrays keep the order in which saniwa processes the declarations. A local name that a declaration uses twice gets a suffix such as `_2`.
+
+Before it writes the file, the command reads the text back and runs the reference check. An error from these two steps is a defect of saniwa and not of your model, and the message says so.
+
+The command never leaves a declaration out. It writes nothing, and names each declaration and the reason, in the following cases.
+
+- A declaration refers to a type, a constant, an external function, or `World` that is written in Lean.
+- A declaration names the type `Duration`, and the model has no `duration` declaration.
+- A basis or a design decision refers to an ID that has no `requirement` or `design_decision` declaration. `register_requirement_ids` and `register_decision_ids` do not declare an ID.
+- A non-empty string is a value of a text type with the condition `uri`. saniwa cannot check the URI syntax.
+- A map literal has keys that may be equal. The command accepts two keys only when it can tell that they differ. It compares literal values, constants, cases, record fields, sets, and maps. It does not evaluate calls or operators.
+- `m[k]` reads a map of events outside a `let` statement, because an event has no missing value.
+- A text type has a length bound above `9007199254740991`.
+- A type and an event have the same name.
+
+The command also fails when a declaration has an error or is still waiting for another one, when two modules declare the same name, and when a mark refers to a basis that is not declared.
+
 ## Reading a document
 
 A reader must be strict. A reader must reject a document in each of the following cases, and should report the location of the problem.
