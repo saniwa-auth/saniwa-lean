@@ -1,0 +1,12 @@
+name = "saniwa"
+defaultTargets = ["Saniwa"]
+testDriver = "Tests"
+
+[leanOptions]
+warningAsError = true
+
+[[lean_lib]]
+name = "Saniwa"
+
+[[lean_lib]]
+name = "Tests"
