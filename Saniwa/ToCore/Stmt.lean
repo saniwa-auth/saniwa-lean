@@ -10,13 +10,6 @@ def calledRules (e : Core.Expr) : List String :=
     | .call _ rule _ => some rule
     | _ => none
 
-def hasBasis (env : Environment) : Core.Expr → Bool
-  | .marked .. => true
-  | .and _ a b | .or _ a b | .implies _ a b => hasBasis env a && hasBasis env b
-  | .not _ a | .forAll _ _ _ a | .forSome _ _ _ a => hasBasis env a
-  | part => (calledRules part).any fun n =>
-      ((ruleOf env n).map (!·.constraints.isEmpty)).getD false
-
 def trRuleMatch (ctx : Ctx) (ret : Ty) (body : Syntax) : M Core.Body := withRef body do
   let env ← getEnv
   let scrutinee ← tr ctx none ⟨body[1]⟩
@@ -74,7 +67,10 @@ def trRuleSteps (ctx : Ctx) (ret : Ty) (records : Option String) (body : Syntax)
       if st[2].getOptional?.isNone then throwErrorAt value "missing \"else\" before the failure value"
       let failure ← trFailure errTy ⟨value[0]⟩
       let mark := markOf st[4]
-      if mark.isNone && !hasBasis env cond then
+      let marked := !(nodesOf st[1] (·.getKind == ``saniwaMark)).isEmpty
+      let held := (calledRules cond).any fun n =>
+        ((ruleOf env n).map (!·.constraints.isEmpty)).getD false
+      if mark.isNone && !marked && !held then
         throwErrorAt st "this condition has no basis. Write [ID], or call a rule that has a basis"
       let record ← (st[5].getArgs[1]?).mapM fun sx => do
         let some r := records

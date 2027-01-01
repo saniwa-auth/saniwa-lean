@@ -227,7 +227,7 @@ where
             throwErrorAt f s!"case {name} of {n} carries no value, so write {name} without \"(...)\""
         | none => pure ()
     let optionCase := name == "Some" && want matches some (.option _)
-    if builtins.contains name && !optionCase && (externOf env name).isSome then
+    if builtins.contains name && !optionCase && (externOf env name).any (!·.1.isEmpty) then
       throwErrorAt f
         s!"{name} is the name of a provided definition, but the vocabulary also has a function named {name}. Rename the function in the vocabulary"
     if name == "Some" then

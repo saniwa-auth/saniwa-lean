@@ -1,42 +1,44 @@
 import Saniwa.Syntax
 
-rule based (flag : Bool) : Bool [bases/shelf]
+rule onShelf (book : Book) : Bool [bases/shelf]
+  "Reports whether the copy is on the shelf"
+  book.state = OnShelf
+
+rule throughOnShelf (book : Book) : Bool
+  "Has no mark of its own"
+  onShelf(book)
+
+rule echoFlag (flag : Bool) : Bool
   "Returns the flag"
   flag
 
-rule secondUnmarked (a : Bool) (b : Bool) : Bool or LendError
-  "Leaves the second part without a basis"
-  require (a [bases/shelf]) and b
+rule plainCondition (flag : Bool) : Bool or LendError
+  "Has a condition without a basis"
+  require flag
     else NotAvailable
   ok true
 
-rule firstUnmarked (a : Bool) (b : Bool) : Bool or LendError
-  "Leaves the first part without a basis"
-  require a or (b [bases/shelf])
+rule plainParts (first : Bool) (second : Bool) : Bool or LendError
+  "Has two parts without a basis"
+  require first and not second
     else NotAvailable
   ok true
 
-rule negatedUnmarked (a : Bool) : Bool or LendError
-  "Negates a part without a basis"
-  require not a
-    else NotAvailable
-  ok true
-
-rule callAndUnmarked (a : Bool) (b : Bool) : Bool or LendError
-  "Joins a call and a part without a basis"
-  require based(a) and b
-    else NotAvailable
-  ok true
-
-rule nestedUnmarked (a : Bool) (b : Bool) : Bool or LendError
-  "Nests a part without a basis"
-  require not ((a [bases/shelf]) and not b) or based(a)
-    else NotAvailable
-  ok true
-
-rule quantifiedUnmarked (members : Set MemberId) (member : MemberId) : Bool or LendError
-  "Leaves the body of a quantifier without a basis"
+rule plainQuantifier (members : Set MemberId) (member : MemberId) : Bool or LendError
+  "Has a quantifier without a basis"
   require for some other in members: other = member
+    else NotAvailable
+  ok true
+
+rule plainCall (flag : Bool) : Bool or LendError
+  "Calls a rule without a basis"
+  require echoFlag(flag)
+    else NotAvailable
+  ok true
+
+rule indirectCall (book : Book) : Bool or LendError
+  "Calls a rule whose callee has the basis"
+  require throughOnShelf(book)
     else NotAvailable
   ok true
 
