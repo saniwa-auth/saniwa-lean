@@ -1,4 +1,5 @@
 import Saniwa.Grammar
+import Saniwa.Vocabulary.Grammar
 import Saniwa.Grammar.Sources
 open Lean Elab Command
 
@@ -127,6 +128,19 @@ def checkDeclLayout (d : Syntax) : CommandElabM Unit := do
     stmtBlock d[4 + at_].getArgs 2
     if k == ``saniwaAction && !d[5].isNone then block d[5] 2
     alignFields d
+  else if [``saniwaIdentifier, ``saniwaDuration].contains k then
+    headerBelow d
+  else if [``saniwaText, ``saniwaEnum, ``saniwaUnion, ``saniwaRecord].contains k then
+    headerBelow (mkNullNode #[d[0], d[1], d[2]])
+    for line in d[3].getArgs do block line 2
+  else if valueDeclKinds.contains k then
+    headerBelow (mkNullNode #[d[0], d[1], d[2], d[3], d[4]])
+    block d[5] 2
+    alignFields d[5]
+  else if k == ``saniwaState then
+    for line in d[1].getArgs do
+      block line 2
+      alignFields line
   else logErrorAt d "internal error: this declaration has no layout rule"
 
 end Saniwa

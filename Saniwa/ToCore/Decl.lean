@@ -178,8 +178,7 @@ partial def claimProp (ctx : Ctx) (stx : TSyntax `sx) : M Core.Prop' := withRef 
   | `(sx| $a and $b) => return .and stx (← claimProp ctx a) (← claimProp ctx b)
   | `(sx| $a or $b) => return .or stx (← claimProp ctx a) (← claimProp ctx b)
   | `(sx| $a = $b) =>
-    let a ← tr ctx none a
-    let b ← tr ctx (some a.ty) b
+    let (a, b) ← trSides (tr ctx) a b
     return .eq stx a b
   | _ =>
     let raw := stx.raw
@@ -216,6 +215,7 @@ def trClaim (d : Syntax) : M Core.Decl := do
     | none => found := found ++ [(v, t, ref)]
     | some (_, t', _) =>
       unless t == t' do throwErrorAt d[1] s!"{v} has different types in different places"
+  for (v, _, ref) in found do requireSound ref v
   let caps := Caps.claim
   let vars ← found.mapM fun (v, t, ref) => newBinder caps ref v t
   let ctx : Ctx := { caps, locals := vars }

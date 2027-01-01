@@ -6,13 +6,16 @@
 
 ## モデルの構成
 
-モデルは、通常の Lean で書いた定義を土台にして記述します。
+モデルは、通常の Lean で書いた定義も利用できます。
 
-- 型・状態・外部関数: 通常の Lean で定義します。定義の方法は[制限事項](limitations.md)にまとめています。
+- 型と状態: saniwa-lean の構文で宣言できます。モデルは、通常の Lean で書いた型も併用できます。
+- 外部関数: 通常の Lean で定義します。定義の方法は[制限事項](limitations.md)にまとめています。
 - 宣言: saniwa-lean の構文で記述します。
 - 証明: Lean の定理として記述します。
 
 ## 宣言の種類
+
+モデルには、型・`const`・`choices`・`state` の宣言も書けます。詳しくは[語彙の宣言](vocabulary.md)を参照してください。
 
 ### 振る舞いの宣言
 
@@ -85,10 +88,11 @@ basis loan/limit
 - 量化: `for all x in s: ...` は、集合 `s` のすべての要素で条件が成り立つと真になります。`for some x in s: ...` は、条件が成り立つ要素が1つでもあれば真です。
 - 期間: `Duration(600)` は600秒の期間です。引数には、数字で書いた値だけを指定できます。`seconds(d)` は、期間の秒数を整数で返します。
 - 集合と Map: 集合は `{a, b}`、Map は `{k => v}` と書きます。`{}` は空の集合か空の Map です。どちらになるかは、その位置で必要な型によって決まります。Map のキーの重複がエラーになるのは、2つのキーの書き方が同じ場合だけです。括弧と印の有無は、書き方の違いに含めません。エラーにならない重複では、後に書いた値が使われます。
+- 文字列リテラル: `"staff"` は、`identifier` の型か `text` の型の値です。詳しくは[語彙の宣言](vocabulary.md#文字列リテラル)を参照してください。
 - 場合の判定: `e is Lent(x) where c` は、`e` が `Lent` でその値 `x` が条件 `c` を満たすと真になります。`Option` には `is Some(x) where` を使います。
 - 成功と失敗: `match` は、値を `ok(x)` と `error(e)` に分けます。対象は、`or` を付けた `rule` の結果と `Except` を返す外部関数の値です。`error(e)` の代わりに、失敗の型のすべての場合を列挙することもできます。2つの書き方は混在できません。`transition` と `action` では、`ok x =>` と `error e =>` の形で書きます。
 
-`Duration`・`seconds`・`Some`・`keys`・`put`・`happened` は組み込みの名前です。これらは宣言の名前に使えません。
+`Duration`・`seconds`・`Some`・`keys`・`put`・`happened` は組み込みの名前です。これらは宣言の名前に使えません。ただし、`duration` の型の名前は `Duration` にします。`enum` と `union` の場合にも、これらの名前を付けられます。
 
 次の規則は `Tests/Models/Expressions.lean` からの引用です。
 
@@ -156,7 +160,12 @@ load_model "Models/Library.lean"
 
 ### 宣言の順序
 
-宣言は、後で宣言する `rule` を呼び出せます。`load_model` は出典の宣言を先に処理するので、ファイル内の順序は自由です。Lean のファイルに直接記述する場合、出典の宣言は参照する側より前に置きます。
+次に示す例外を除いて、宣言はどの順序でも書けます。宣言は、後で宣言する `rule` を呼び出せます。
+
+`load_model` は先にファイル全体を読むので、モデルのファイル内の順序は自由です。宣言を含む Lean のファイルは、上から順に読まれます。エディタでモデルのファイルを開いた場合も同じです。この場合は、次の順序を守ります。
+
+- 出典の宣言は、参照する側より前に置きます。
+- 定数や状態変数を呼び出しの引数や状態の Map のキーに使う主張より前に、その定数や状態変数を宣言します。そうしない場合、saniwa-lean は後の宣言でエラーを報告します。詳しくは[語彙の宣言](vocabulary.md#主張)を参照してください。
 
 ## モデルの検査
 
@@ -182,6 +191,7 @@ load_model "Models/Library.lean"
 - 角括弧内の ID に対応する `basis` がない。
 - 宣言した `basis` が、どの角括弧内の ID からも参照されていない。
 - `rule` の `require` に根拠が1つもない。
+- `const`・`duration` の型・条件を持つ `text` の型に根拠がない。
 - `basis` が指定する要件や設計判断の ID が未知である。
 
 `require` のどこかに根拠が1つあれば、条件は受理されます。印を書ける場所と根拠になるものは、[規則の根拠](bases.md)で説明しています。
@@ -204,7 +214,7 @@ ID は `requirement` や `design_decision` で宣言します。宣言のない 
 
 ## 生成される Lean の定義
 
-宣言の名前は、`Subject` 名前空間の名前になります。たとえば `rule lend` からは `Subject.lend` が生成されます。
+ほとんどの宣言の名前は、`Subject` 名前空間の名前になります。たとえば `rule lend` からは `Subject.lend` が生成されます。
 
 - `rule`: 関数です。`where` の条件は、証明を受け取る引数になります。
 - `event`: レコード型です。`Subject.BookLent.Data` のような、フィールドだけを持つ型も生成されます。
@@ -214,6 +224,12 @@ ID は `requirement` や `design_decision` で宣言します。宣言のない 
 - `history`: 構造体 `Subject.History` です。
 - `on`: 状態を更新する関数です。`Subject.BookLent.apply` がその例です。
 - `group`・`basis`・出典の宣言: 定義は生成されません。
+
+次の宣言の定義は、`Saniwa.Model` 名前空間に生成されます。
+
+- 型の宣言: 同じ名前の Lean の型です。`text` の型には、関数 `wellFormed` も生成されます。
+- `const` と `choices`: 定義です。
+- `state`: 型 `World` と初期状態 `World.initial` です。
 
 `Saniwa/Lemmas.lean` には、生成される定義が使う集合・Map・期間の補題があります。`import Saniwa.Lemmas` で利用します。
 

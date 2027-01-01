@@ -42,6 +42,9 @@ structure Registry where
   handled : Std.HashSet String := {}
   groups : Std.HashMap String (List String) := {}
   clashes : Array String := #[]
+  types : Std.HashMap String Core.TypeDecl := {}
+  values : Std.HashMap String Core.ValueDecl := {}
+  stateDeclared : Bool := false
   actors : Std.HashMap String Core.Actor := {}
   documents : Std.HashMap String Core.Document := {}
   requirements : Std.HashMap String Core.Requirement := {}
@@ -87,6 +90,9 @@ private def addDecl (r : Registry) (d : Core.Decl) : Registry :=
     if r.groups.contains name then r.clash s!"duplicate group: {name}"
     else { r with groups := r.groups.insert name vars }
   | .action _ | .invariant .. | .claim .. => r
+  | .typeDecl t => { r with types := r.types.insertIfNew t.name t }
+  | .valueDecl v => { r with values := r.values.insertIfNew v.name v }
+  | .state .. => { r with stateDeclared := true }
   | .source s => r.addSource s
 
 def add (r : Registry) : Entry → Registry

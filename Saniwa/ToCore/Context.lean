@@ -15,6 +15,9 @@ structure Caps where
   also : Bool := false
   apply : Bool := false
   additional : Bool := false
+  closed : Bool := false
+
+def Caps.value : Caps := { closed := true }
 
 def Caps.rule (name : String) : Caps := { guardedCalls := true, makes := some name }
 
@@ -45,6 +48,7 @@ structure St where
   fresh : Nat := 0
   hookTy : Option Ty := none
   failedHandlers : List String := []
+  failed : List String := []
   awaited : List String := []
 
 initialize awaitedCallId : InternalExceptionId ← registerInternalExceptionId `Saniwa.awaitedCall
@@ -60,9 +64,15 @@ inductive Constant where
   | bool (value : Bool)
   | nothing
   | extern (ty : Ty)
+  | value (ty : Ty)
 
 def complain (ref : Syntax) (msg : String) : M Unit := do
   unless (← leanOnly) do throwErrorAt ref msg
+
+def requireSound (ref : Syntax) (name : String) : M Unit := do
+  if (← get).failed.contains name then
+    throwErrorAt ref
+      s!"this declaration is not checked, because the definition of {name} has an error"
 
 def expect (ref : Syntax) (want : Option Ty) (got : Ty) : M Unit := do
   if let some w := want then
@@ -114,6 +124,6 @@ def constantOf (env : Environment) (want : Option Ty) (name : String) : Option C
     else if name == "None" then some .nothing
     else match externOf env name with
       | some ([], t) => some (.extern t)
-      | _ => none
+      | _ => (valueOf env name).map fun v => .value v.ty
 
 end Saniwa.ToCore

@@ -18,6 +18,7 @@ structure Local where
   bases : Array (String × Syntax) := #[]
   reserved : List String := []
   used : List String := []
+  variables : List (String × String) := []
   deriving Inhabited
 
 initialize localExt : EnvExtension Local ← registerEnvExtension (pure {})
@@ -37,8 +38,8 @@ def claimName (d : Syntax) : String := d[1].isStrLit?.getD ""
 def claimRoot (title : String) : Name := .str `Claim title
 
 def isNamed (d : Syntax) : Bool :=
-  ![``saniwaBasisDecl, ``saniwaClaim, ``saniwaHistory, ``saniwaGroup, ``saniwaOn].contains
-    d.getKind && !isSourceKind d.getKind
+  ![``saniwaBasisDecl, ``saniwaClaim, ``saniwaHistory, ``saniwaGroup, ``saniwaOn,
+    ``saniwaState].contains d.getKind && !isSourceKind d.getKind
 
 partial def nodesOf (stx : Syntax) (p : Syntax → Bool) : Array Syntax :=
   let here := if p stx then #[stx] else #[]
@@ -73,10 +74,27 @@ def elabBasisDecl (d : Syntax) : CommandElabM Unit := do
             else "stricter") reason)]
   addEntry (.basis id (Json.mkObj [("id", id), ("title", title), ("basis", Json.arr items)]))
 
+private def requireUnclaimed (d : Core.Decl) : CommandElabM Unit := do
+  let declared : List (String × Syntax) := match d with
+    | .valueDecl v => [(v.name, nameIdent v.ref)]
+    | .state _ vars => vars.toList.map fun v => (v.name, v.ref)
+    | _ => []
+  let l ← getLocal
+  for (name, ref) in declared do
+    if let some (_, title) := l.variables.find? (·.1 == name) then
+      throwErrorAt ref
+        s!"the claim \"{title}\" uses {name} as one of its variables. Declare {name} before the claim"
+
 def ready (d : Syntax) : CommandElabM Bool := do
-  let core ← ToCore.decl d (Deps.failedHandlers (← getLocal).failed)
+  let failed := (← getLocal).failed
+  let core ← ToCore.decl d (Deps.failedHandlers failed) (failed := failed)
+  requireUnclaimed core
   let done ← Emit.decl core
-  if done then Env.register core
+  if done then
+    Env.register core
+    if let .claim _ title _ _ vars .. := core then
+      modifyLocal fun l =>
+        { l with variables := vars.toList.map (fun v => (v.name, title)) ++ l.variables }
   return done
 
 def process (id : Nat) (s : Deps.Summary) : CommandElabM Unit := do
@@ -134,11 +152,14 @@ def admit (d : Syntax) : CommandElabM Unit := do
     let name := declName d
     let ref := nameIdent d
     if ref.getId.components.length != 1 then throwErrorAt ref "a name cannot contain \".\""
-    if env.contains (modelName name) || builtins.contains name then
+    let declared := (Env.typeDeclOf env name).isSome || (Env.valueOf env name).isSome
+    let usesProvided := d.getKind == ``saniwaDuration && name == "Duration"
+    if !declared && !usesProvided &&
+        (env.contains (modelName name) || builtins.contains name) then
       throwErrorAt ref s!"{name} cannot be used, because it is the name of a provided definition"
     let l ← getLocal
-    if l.queue.isPendingName name || l.reserved.contains name || env.contains (subjectName name) ||
-        (Env.eventOf env name).isSome then
+    if declared || l.queue.isPendingName name || l.reserved.contains name ||
+        env.contains (subjectName name) || (Env.eventOf env name).isSome then
       throwErrorAt ref s!"duplicate name: {name}"
   else if d.getKind == ``saniwaClaim && env.contains (claimRoot (claimName d)) then
     throwErrorAt d[1] "duplicate claim title"
@@ -157,9 +178,12 @@ partial def relax : CommandElabM Unit := do
   let seen ← Deps.observe
   if let some (id, s) ← findAsCtor seen (!needsAwaitedCall ·) then process id s
   else
-    let some (id, s, dropped) := (← getLocal).queue.relax seen | return
-    modifyLocal fun l => { l with failed := dropped.map (·.label) ++ l.failed }
-    process id s
+    if let some (id, s, dropped) := (← getLocal).queue.relax seen then
+      modifyLocal fun l => { l with failed := dropped.map (·.label) ++ l.failed }
+      process id s
+    else
+      let some (id, s) := (← getLocal).queue.overdue seen | return
+      process id s
   drain
   relax
 
@@ -224,6 +248,7 @@ def markUnparsed (name : Option String) : CommandElabM Unit :=
   if d.hasMissing then
     markUnparsed <|
       if isNamed d && (nameIdent d).isIdent then some (declName d)
+      else if d.getKind == ``saniwaState then some stateBlockLabel
       else if d.getKind == ``saniwaOn && d[1].isIdent then some (Deps.Key.handler (nameOf d[1])).label
       else none
   else submit (← announce #[d]) d
@@ -282,6 +307,9 @@ elab "#saniwa_ir " path:str : command => do
     unless missing.isEmpty do
       throwError "{refusal}, because no basis is declared for: {", ".intercalate missing}"
     IO.FS.writeFile path.getString resolved.pretty
+    let omitted := Ir.omitted (Env.coreDecls env)
+    unless omitted.isEmpty do
+      logInfo s!"the intermediate representation does not include these declarations: {", ".intercalate omitted}"
 
 private def reachableTheorems (env : Environment) : List TheoremVal :=
   let imported := (env.header.moduleNames.zip env.header.moduleData).toList.flatMap

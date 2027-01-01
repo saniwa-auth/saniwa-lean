@@ -20,6 +20,18 @@ partial def isSetLiteral (stx : Syntax) : Bool :=
     ((stx.getKind == ``sxMarked || (stx.getNumArgs == 3 && atomText stx[0] == "(")) &&
       isSetLiteral stx[1])
 
+partial def isTextLiteral (stx : Syntax) : Bool :=
+  stx.getKind == ``sxText ||
+    ((stx.getKind == ``sxMarked || (stx.getNumArgs == 3 && atomText stx[0] == "(")) &&
+      isTextLiteral stx[1])
+
+def trSides (tr : Translate) (a b : TSyntax `sx) : M (Core.Expr × Core.Expr) := do
+  if isTextLiteral a.raw && !isTextLiteral b.raw then
+    let right ← tr none b
+    return (← tr (some right.ty) a, right)
+  let left ← tr none a
+  return (left, ← tr (some left.ty) b)
+
 private def label : Core.Expr → String
   | .var _ b => s!"var {b.id}"
   | .state _ n => s!"state {n}"
@@ -27,6 +39,8 @@ private def label : Core.Expr → String
   | .extern _ n _ => s!"extern {n}"
   | .call _ n _ => s!"call {n}"
   | .bool _ v => s!"bool {v}"
+  | .text _ v => s!"text {v.quote}"
+  | .const _ n => s!"const {n}"
   | .int _ v => s!"int {v}"
   | .durationLit _ v => s!"duration {v}"
   | .none _ => "none"

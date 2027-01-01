@@ -1,4 +1,5 @@
 import Saniwa.Emit.Decl
+import Saniwa.Emit.Vocabulary
 open Lean Elab Command
 
 namespace Saniwa.Emit
@@ -14,5 +15,8 @@ def decl : Core.Decl → CommandElabM Bool
   | .history events => historyDecl events
   | .group .. | .source .. => return true
   | .on ref event binder body _ => onDecl ref event binder body
+  | .typeDecl d => typeDecl d
+  | .valueDecl d => valueDecl d
+  | .state ref vars => stateDecl ref vars
 
 end Saniwa.Emit

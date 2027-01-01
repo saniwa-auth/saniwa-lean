@@ -110,6 +110,7 @@ private partial def expr (reserved : List String) (s : Scope) (e : Core.Expr) : 
   | .ok i value => result "ok" i.ty (go value)
   | .error i failure => result "err" i.ty (go failure)
   | .raw _ name target => (target.map go).getD (jref name)
+  | .text .. | .const .. => Json.null
   | .int _ value => jint value
   | .le _ a b => jbinary "le" (go a) (go b)
   | .gt _ a b => jbinary "gt" (go a) (go b)
@@ -333,10 +334,21 @@ private def invariant (stateVars : List String) (name mark : String) (formula : 
 
 private def usesMapLit (d : Core.Decl) : Bool := d.exprs.any (· matches .mapLit ..)
 
+private def usesDeclaredValue (d : Core.Decl) : Bool :=
+  d.exprs.any (· matches .text .. | .const ..)
+
+def omitted (decls : List Core.Decl) : List String :=
+  decls.filterMap fun
+    | .typeDecl t => some t.name
+    | .valueDecl v => some v.name
+    | .state .. => some "state"
+    | _ => none
+
 private def expressibleRule (events guarded : List String) (d : Core.RuleDecl) : Bool :=
   let decl := Core.Decl.rule d
   let types := d.paramTys ++ [d.ok] ++ d.failure.toList ++ decl.exprs.toList.map (·.ty)
-  !d.guarded && d.records.isNone && !decl.calls.any guarded.contains && !usesMapLit decl &&
+  !d.guarded && d.records.isNone && !usesDeclaredValue decl &&
+    !decl.calls.any guarded.contains && !usesMapLit decl &&
     !types.any fun t => (Core.namedIn t).any events.contains
 
 private def expressibleStmt (find : String → Option Core.TransitionDecl) : Core.Stmt → Bool
@@ -349,7 +361,8 @@ private def expressibleAction (find : String → Option Core.TransitionDecl)
     (d : Core.ActionDecl) : Bool :=
   let run := reached find d.body
   let bodies := #[d.body] ++ run.map (·.body)
-  !d.usesHistory && !(#[Core.Decl.action d] ++ run.map Core.Decl.transition).any usesMapLit &&
+  let decls := #[Core.Decl.action d] ++ run.map Core.Decl.transition
+  !d.usesHistory && !decls.any (fun d => usesDeclaredValue d || usesMapLit d) &&
     bodies.all fun body => (Core.Stmt.nested body).all (expressibleStmt find)
 
 def lower (stateVars : List String) (decls : Array Core.Decl) : Except (List String) Json :=
@@ -366,9 +379,9 @@ def lower (stateVars : List String) (decls : Array Core.Decl) : Except (List Str
     | .rule d => if expressibleRule events guarded d then none else some d.name
     | .action d => if expressibleAction find d then none else some d.name
     | .invariant _ name _ formula usesHistory =>
-      if usesHistory || formula.subexprs.any (fun e => e matches .happened .. | .mapLit ..) then
-        some name
-      else none
+      if usesHistory ||
+          formula.subexprs.any (fun e => e matches .happened .. | .mapLit .. | .text .. | .const ..)
+      then some name else none
     | .source s => some s.label
     | _ => none
   if rejected.isEmpty then

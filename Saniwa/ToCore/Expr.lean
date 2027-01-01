@@ -9,7 +9,10 @@ def trName (ctx : Ctx) (want : Option Ty) (x : Ident) : M Core.Expr := do
   let env ← getEnv
   let parts := x.getId.components.map (·.toString (escape := false))
   let head :: rest := parts | throwErrorAt x "missing name"
-  if let some start := lookupName env ctx x head then
+  let declared : Option Core.Expr :=
+    if rest.isEmpty then none
+    else (valueOf env head).map fun v => .const { ty := v.ty, ref := x } head
+  if let some start := lookupName env ctx x head <|> declared then
     let mut e := start
     for f in rest do
       let found : Option Ty := match e.ty with
@@ -36,7 +39,13 @@ def trName (ctx : Ctx) (want : Option Ty) (x : Ident) : M Core.Expr := do
     | some (.extern t) =>
       expect x want t
       return .extern { ty := t, ref := x } head #[]
+    | some (.value t) =>
+      expect x want t
+      return .const { ty := t, ref := x } head
     | none => pure ()
+  if ctx.caps.closed && (stateTy env head).isSome then
+    throwErrorAt x s!"a value cannot read the state variable {head}"
+  requireSound x head
   match want with
   | some (.named n) =>
     if (ctorsOf env n).isSome then complain x s!"{n} has no value {head}"
@@ -81,8 +90,7 @@ partial def tr (ctx : Ctx) (want : Option Ty) (stx : TSyntax `sx) : M Core.Expr 
     let (a, b) ← boolOperands a b
     return .implies { ty := .bool, ref := stx } a b
   | `(sx| $a = $b) =>
-    let a ← tr ctx none a
-    let b ← tr ctx (some a.ty) b
+    let (a, b) ← trSides (tr ctx) a b
     expect stx want .bool
     return .eq { ty := .bool, ref := stx } a b
   | `(sx| $a < $b) =>
@@ -124,7 +132,8 @@ partial def tr (ctx : Ctx) (want : Option Ty) (stx : TSyntax `sx) : M Core.Expr 
     return .error { ty := .result o e, ref := stx } f
   | _ =>
     let raw := stx.raw
-    if raw.getKind == ``sxNum then
+    if raw.getKind == ``sxText then trText raw
+    else if raw.getKind == ``sxNum then
       expect raw want .int
       return .int { ty := .int, ref := raw } (← natLit raw)
     else if raw.getKind == ``sxMarked then
@@ -168,6 +177,29 @@ where
     let found := Core.Expr.contains { ty := .bool, ref := stx } set a
     if negated then return .not { ty := .bool, ref := stx } found
     return found
+  trText (raw : Syntax) : M Core.Expr := do
+    let env ← getEnv
+    let some value := raw[0].isStrLit? | throwErrorAt raw "invalid string literal"
+    let some needed := want
+      | throwErrorAt raw "cannot determine the type of this string. Use a string where an identifier or text type is expected"
+    let found : Option Core.TypeDecl := match needed with
+      | .named n => typeDeclOf env n
+      | _ => none
+    let some decl := found
+      | throwErrorAt raw s!"a string is a value of a declared identifier or text type, but this position needs {Core.showTy needed}"
+    match decl.shape with
+    | .identifier => pure ()
+    | .text charset length _ =>
+      unless value.isEmpty do
+        if let some c := charset then
+          unless Text.inCharset charset value do
+            throwErrorAt raw s!"{value.quote} has a character outside the charset {c.name} of {decl.name}"
+        if let some (min, max) := length then
+          unless Text.inLength length value do
+            throwErrorAt raw s!"{value.quote} has {value.length} characters, but {decl.name} needs {min}..{max}"
+    | _ =>
+      throwErrorAt raw s!"a string is a value of a declared identifier or text type, but this position needs {Core.showTy needed}"
+    return .text { ty := needed, ref := raw } value
   trProj (raw : Syntax) : M Core.Expr := do
     let env ← getEnv
     let target ← tr ctx none ⟨raw[0]⟩
@@ -281,6 +313,8 @@ where
     for h : i in [0:args.size] do
       outs := outs.push (← tr ctx params[i]? args[i]!)
     expect f want ret
+    if guarded && ctx.caps.closed then
+      throwErrorAt f s!"{name} has conditions on its parameters, so it cannot be called inside a value"
     if guarded && !ctx.caps.guardedCalls then
       throwErrorAt f
         s!"{name} has conditions on its parameters, so it cannot yet be called inside an action, an invariant, or a claim"
@@ -294,6 +328,9 @@ where
       unless ctx.caps.makes == some e.maker do
         throwErrorAt head
           s!"only {e.maker} can create {name}. Take the result of {e.maker} and pass it in"
+    if (typeDeclOf env name).any (fun t => !(t.shape matches .record ..)) then
+      throwErrorAt head s!"{name} is not a record type"
+    if (recordFields env name).isNone then requireSound head name
     let some fields := recordFields env name
       | throwErrorAt head s!"undefined record type: {name}"
     expect head want (.named name)
@@ -320,13 +357,15 @@ def tyOfName (i : Syntax) : M Ty := do
   | "Bool" => return .bool
   | n =>
     if (recordFields env n).isSome || (ctorsOf env n).isSome then return .named n
+    requireSound i n
     throwErrorAt i s!"undefined type: {n}"
 
 partial def tyOf (stx : Syntax) : M Ty := do
   match atomText stx[0] with
   | "Option" => return .option (← tyOf stx[1])
-  | "Set" => return .set (← tyOfName stx[1])
-  | "Map" => return .map (← tyOfName stx[1]) (← tyOfName stx[2])
+  | "Set" => return .set (← tyOf stx[1])
+  | "Map" => return .map (← tyOf stx[1]) (← tyOf stx[2])
+  | "(" => tyOf stx[1]
   | _ => tyOfName stx[0]
 
 partial def guardProp (ctx : Ctx) (stx : TSyntax `sx) : M Core.Prop' := withRef stx do
@@ -348,8 +387,7 @@ partial def guardProp (ctx : Ctx) (stx : TSyntax `sx) : M Core.Prop' := withRef 
     let b ← tr ctx (some .int) b
     return .ge stx a b
   | `(sx| $a = $b) =>
-    let a ← tr ctx none a
-    let b ← tr ctx (some a.ty) b
+    let (a, b) ← trSides (tr ctx) a b
     return .eq stx a b
   | `(sx| $a < $b) =>
     let a ← tr ctx (some .int) a

@@ -104,6 +104,10 @@ partial def expr (e : Core.Expr) : M Term := withRef e.ref do
     else `(if $cond then $yes else $no)
   | .ok _ v => `(Except.ok $(← expr v))
   | .error _ v => `(Except.error $(← expr v))
+  | .text i value =>
+    let .named n := i.ty | throwError "internal error: a string without a named type"
+    `($(mkCIdent ((Env.modelName n).str "mk")) $(Syntax.mkStrLit value))
+  | .const i name => return mkCIdentFrom i.ref (Env.modelName name)
   | .raw i name target =>
     match target with
     | .none => return ⟨i.ref⟩

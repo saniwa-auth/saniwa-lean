@@ -1,4 +1,5 @@
 import Saniwa.Env
+import Saniwa.Vocabulary.Refs
 open Lean Elab Command
 
 namespace Saniwa.Deps
@@ -10,6 +11,9 @@ inductive Key where
   | history
   | handler (event : String)
   | group (name : String)
+  | type (name : String)
+  | value (name : String)
+  | state
   deriving Inhabited, BEq
 
 inductive Wait where
@@ -20,11 +24,12 @@ inductive Wait where
 
 def Key.wait : Key → Wait
   | .fn _ | .sealed _ => .untilDefined
-  | .eventData _ | .history | .group _ => .whileProvided
+  | .eventData _ | .history | .group _ | .type _ | .value _ | .state => .whileProvided
   | .handler _ => .weak
 
 def Key.label : Key → String
-  | .fn n | .sealed n | .eventData n | .group n => n
+  | .fn n | .sealed n | .eventData n | .group n | .type n | .value n => n
+  | .state => stateBlockLabel
   | .history => "history"
   | .handler e => s!"on {e}"
 
@@ -32,6 +37,7 @@ structure Need where
   key : Key
   ref : Syntax
   mayBeCtor : Bool := false
+  untilEnd : Bool := false
   deriving Inhabited
 
 inductive Shape where
@@ -43,12 +49,16 @@ inductive Shape where
   | history
   | handler (event : String) (unchanged : Array Syntax)
   | group (name : String)
+  | type (name : String)
+  | value (name : String)
+  | state (vars : List String)
   | other
   deriving Inhabited
 
 def Shape.name? : Shape → Option String
   | .rule n | .transition n _ | .invariant n _ | .action n | .event n _ => some n
-  | .history | .handler .. | .group _ | .other => none
+  | .type n | .value n => some n
+  | .history | .handler .. | .group _ | .state _ | .other => none
 
 def Shape.provides : Shape → List Key
   | .rule n | .transition n _ => [.fn n]
@@ -56,6 +66,9 @@ def Shape.provides : Shape → List Key
   | .history => [.history]
   | .handler e _ => [.handler e]
   | .group g => [.group g]
+  | .type n => [.type n]
+  | .value n => [.value n]
+  | .state vars => .state :: vars.map .value
   | .invariant .. | .action _ | .other => []
 
 structure Summary where
@@ -63,6 +76,8 @@ structure Summary where
   shape : Shape
   calls : Array Need
   events : Array Syntax
+  types : Array Syntax := #[]
+  values : Array Refs.Ref := #[]
   deriving Inhabited
 
 private partial def nodes (p : Syntax → Bool) (stx : Syntax) : Array Syntax :=
@@ -77,7 +92,7 @@ private def eventRefs (d : Syntax) : Array Syntax :=
   let idents (s : Syntax) := nodes (·.isIdent) s
   let inside := (nodes (fun _ => true) d).flatMap fun s =>
     let k := s.getKind
-    if [``tyNamed, ``tySet, ``tyMap].contains k then idents s
+    if k == ``tyNamed then idents s
     else if s.getNumArgs == 4 && s[0].isIdent && Env.atomText s[1] == "{" then #[s[0]]
     else if s.getNumArgs == 4 && s[0].isIdent && Env.atomText s[1] == "(" &&
         Env.nameOf s[0] == "happened" then idents s[2]
@@ -86,6 +101,15 @@ private def eventRefs (d : Syntax) : Array Syntax :=
   if k == ``saniwaRule then inside ++ ((d[5].getArgs[2]?).map idents).getD #[]
   else if k == ``saniwaHistory then inside ++ idents d[1]
   else if k == ``saniwaOn then inside.push d[1]
+  else inside
+
+private def typeRefs (d : Syntax) : Array Syntax :=
+  let idents (s : Syntax) := nodes (·.isIdent) s
+  let inside := (nodes (fun _ => true) d).flatMap fun s =>
+    if s.getKind == ``tyNamed then idents s
+    else if s.getNumArgs == 4 && s[0].isIdent && Env.atomText s[1] == "{" then #[s[0]]
+    else #[]
+  if d.getKind == ``saniwaRule then inside ++ ((d[5].getArgs[1]?).map idents).getD #[]
   else inside
 
 private def shapeOf (d : Syntax) (calls : Array Syntax) : Shape :=
@@ -101,17 +125,23 @@ private def shapeOf (d : Syntax) (calls : Array Syntax) : Shape :=
   else if k == ``saniwaOn then
     .handler (Env.nameOf d[1]) ((d[6].getArgs[1]?.map (·.getSepArgs)).getD #[])
   else if k == ``saniwaGroup then .group (Env.nameOf d[1])
+  else if typeDeclKinds.contains k then .type (Env.declName d)
+  else if valueDeclKinds.contains k then .value (Env.declName d)
+  else if k == ``saniwaState then .state (d[1].getArgs.toList.map fun line => Env.nameOf line[0])
   else .other
 
 def summarize (d : Syntax) : Summary :=
   let calls := callHeads d
   { decl := d
     shape := shapeOf d (calls.map (·.1))
-    calls := calls.map fun (h, mayBeCtor) => ⟨.fn (Env.nameOf h), h, mayBeCtor⟩
-    events := eventRefs d }
+    calls := calls.map fun (h, mayBeCtor) => { key := .fn (Env.nameOf h), ref := h, mayBeCtor }
+    events := eventRefs d
+    types := typeRefs d
+    values := Refs.of d }
 
 def Shape.label? : Shape → Option String
   | .handler e _ => some (Key.handler e).label
+  | .state _ => some stateBlockLabel
   | s => s.name?
 
 def failedHandlers (failed : List String) : List String :=
@@ -135,6 +165,12 @@ def observe : CommandElabM Seen := do
       | .history => !(Env.historyEvents env).isEmpty
       | .handler e => Env.handles env e
       | .group g => (Env.groupOf env g).isSome
+      | .type n => ["Int", "Bool"].contains n || env.contains (Env.modelName n) ||
+          (Env.eventOf env n).isSome
+      | .value n => Env.builtins.contains n || ["true", "false", "None"].contains n ||
+          env.contains (Env.modelName n) || (Env.stateFields env).any (·.1 == n) ||
+          (Env.groupOf env n).isSome || (Env.eventOf env n).isSome
+      | .state => env.contains (Env.modelName "World")
     isCtor := Env.isCtorName env
     makerOf := fun n => (Env.eventOf env n).map (·.maker) }
 
@@ -187,6 +223,22 @@ private def comingHandlers (q : Queue) : Array String :=
     | .handler event _ => some event
     | _ => none
 
+private def declaredNeeds (s : Summary) : Array Need :=
+  let types : Array Need := s.types.map fun i =>
+    { key := .type (Env.nameOf i), ref := i, untilEnd := true }
+  let arguments : List String :=
+    if s.decl.getKind == ``saniwaClaim then
+      (s.values.filter (·.asArgument)).toList.map (·.name)
+    else []
+  let values : Array Need := s.values.map fun r =>
+    { key := .value r.name, ref := r.stx, mayBeCtor := true, untilEnd := !arguments.contains r.name }
+  let state : Array Need := match s.shape with
+    | .transition .. | .invariant .. | .action _ | .handler .. =>
+      #[{ key := .state, ref := s.decl, untilEnd := true }]
+    | .group _ | .other => #[{ key := .state, ref := s.decl }]
+    | .rule _ | .event .. | .history | .type _ | .value _ | .state _ => #[]
+  types ++ values ++ state
+
 def needs (q : Queue) (seen : Seen) (s : Summary) : Array Need :=
   let events := q.comingEvents
   let makerOf (n : String) := seen.makerOf n <|> (events.find? (·.1 == n)).map (·.2)
@@ -207,8 +259,8 @@ def needs (q : Queue) (seen : Seen) (s : Summary) : Array Need :=
     | .invariant _ (some happened) => #[{ key := .history, ref := happened }]
     | .handler _ unchanged => unchanged.map fun g => { key := .group (Env.nameOf g), ref := g }
     | .transition _ none | .invariant _ none | .action _ | .event .. | .history | .group _
-    | .other => #[]
-  s.calls ++ sealedNeeds ++ own
+    | .type _ | .value _ | .state _ | .other => #[]
+  s.calls ++ sealedNeeds ++ own ++ declaredNeeds s
 
 private def comingCallee (q : Queue) (s : Summary) (key : Key) : Bool :=
   q.unsettled.any fun shape => shape.provides.contains key &&
@@ -219,7 +271,7 @@ def blocking (q : Queue) (seen : Seen) (s : Summary) : Array Need :=
     !seen.has n.key &&
       !(n.mayBeCtor && (s.shape.provides.contains n.key || !q.comingCallee s n.key) &&
         seen.isCtor n.key.label) &&
-      (n.key.wait == .untilDefined || q.coming n.key)
+      (n.key.wait == .untilDefined || n.untilEnd || q.coming n.key)
 
 def next (q : Queue) (seen : Seen) : Option (Nat × Summary) := do
   let id ← q.entries.findIdx? fun e => e.stage == .pending && (q.blocking seen e.summary).isEmpty
@@ -233,6 +285,15 @@ def relax (q : Queue) (seen : Seen) : Option (Nat × Summary × List Key) :=
     let missing := (q.blocking seen e.summary).toList.map (·.key)
     guard (!missing.isEmpty && missing.all (·.wait == .weak))
     return (id, e.summary, missing)
+
+def overdue (q : Queue) (seen : Seen) : Option (Nat × Summary) :=
+  (List.range q.size).findSome? fun id => do
+    let e ← q.entries[id]?
+    guard (e.stage == .pending)
+    let missing := (q.blocking seen e.summary).toList
+    guard (missing.any (·.untilEnd) && missing.all fun n =>
+      n.key.wait == .weak || (n.untilEnd && !q.coming n.key))
+    return (id, e.summary)
 
 def ctorWaits (q : Queue) (seen : Seen) : List (Nat × Summary × List String) :=
   (List.range q.size).filterMap fun id => do
@@ -264,12 +325,13 @@ def Stuck.message : Stuck → String
 
 private def target : Key → Key
   | .sealed e | .eventData e => .fn e
+  | .type n | .value n => .fn n
   | k => k
 
 private def ownKeys (shape : Shape) : List Key :=
   match shape.name? with
   | some n => [.fn n]
-  | none => shape.provides
+  | none => shape.provides.map target
 
 private def spread (rows : List (Summary × List Need)) : Nat → List Key → List Key
   | 0, broken => broken
@@ -277,6 +339,12 @@ private def spread (rows : List (Summary × List Need)) : Nat → List Key → L
     spread rows fuel <| rows.foldl (init := broken) fun broken (s, missing) =>
       if missing.any (fun n => broken.contains (target n.key)) then broken ++ ownKeys s.shape
       else broken
+
+private def reachable (next : Nat → List Nat) : Nat → List Nat → List Nat
+  | 0, found => found
+  | fuel + 1, found =>
+    let new := ((found.flatMap next).filter (!found.contains ·)).eraseDups
+    if new.isEmpty then found else reachable next fuel (found ++ new)
 
 def Queue.waiting (q : Queue) : List Summary :=
   q.entries.toList.filterMap fun e => if e.stage == .pending then some e.summary else none
@@ -296,11 +364,31 @@ def Queue.leftovers (q : Queue) (seen : Seen) (failed : List String) : List Stuc
   let origins := rows.flatMap fun (s, missing) =>
     if missing.any unknown then ownKeys s.shape else []
   let broken := spread rows rows.length (failed.map .fn ++ origins)
-  rows.flatMap fun (s, missing) =>
+  let makerOf (n : String) :=
+    seen.makerOf n <|> (q.comingEvents.find? (·.1 == n)).map (·.2)
+  let provides (t : Summary) (n : Need) : Bool :=
+    (ownKeys t.shape).contains (target n.key) || match n.key with
+      | .sealed e => t.shape.name?.isSome && makerOf e == t.shape.name?
+      | _ => false
+  let dependencies (i : Nat) : List Nat :=
+    match rows[i]? with
+    | some (_, missing) => (List.range rows.length).filter fun j =>
+        (rows[j]?).any fun (t, _) => missing.any (provides t)
+    | none => []
+  let label (n : Need) : String :=
+    if rows.any (fun (t, _) => (t.shape matches .state _) && provides t n) then stateBlockLabel
+    else n.key.label
+  rows.zipIdx.flatMap fun ((s, missing), i) =>
     match missing.filter unknown with
-    | [] => match missing.find? fun n => broken.contains (target n.key) with
-      | some n => [.broken n.ref n.key.label]
-      | none => [.recursive (Env.nameIdent s.decl)]
+    | [] =>
+      let recursive := [Stuck.recursive (Env.nameIdent s.decl)]
+      match missing.find? fun n => broken.contains (target n.key) with
+      | some n => [.broken n.ref (label n)]
+      | none =>
+        if (reachable dependencies rows.length (dependencies i)).contains i then recursive
+        else match missing.find? fun n => rows.any fun (t, _) => provides t n with
+          | some n => [.broken n.ref (label n)]
+          | none => recursive
     | found => found.map fun n => match seen.makerOf n.key.label with
       | some maker => .noMaker n.ref n.key.label maker
       | none => .undefined n.ref n.key.label
