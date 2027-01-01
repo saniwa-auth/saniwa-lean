@@ -20,7 +20,7 @@ You cannot declare types, state or external functions in the syntax of saniwa-le
 - State: the structure `Saniwa.Model.World`. Each field is a state variable.
 - External functions: constants declared with `opaque`.
 
-The type of a state variable can be `Int`, `Bool`, `Option`, `Saniwa.Model.Set`, `Saniwa.Model.Map`, or a type in `Saniwa.Model`. `Tests/Vocabulary.lean` has examples of these definitions.
+The type of a state variable can be `Int`, `Bool`, `Option`, `Except`, `Saniwa.Model.Set`, `Saniwa.Model.Map`, or a type in `Saniwa.Model`. `Tests/Vocabulary.lean` has examples of these definitions.
 
 ### Reading a missing key
 
@@ -32,9 +32,15 @@ Except when `m[k]` is the whole value of a `let`, as in `let x = m[k]`, reading 
 - A rule with `where` conditions cannot be called in an `action`, an `invariant` or a `claim`.
 - Declarations cannot be recursive.
 - A model can have only one `history` declaration.
-- A `match` cannot handle a constructor that carries more than one value.
+- `match` and `is` cannot handle a constructor that carries more than one value.
+- Only a `transition` can use `match` on the result of a rule with `records`. It cannot use the `error` form there, and lists every case of the failure type.
+- A `match` cannot handle a result whose failure type has a case named `ok` or `error`.
 
 ## Checks
+
+### Missing bases
+
+When one line of `require` joins a condition that has a basis and a condition that has none, saniwa-lean does not detect the missing basis. See [Bases of rules](bases.md).
 
 ### Invariants and claims
 
@@ -56,6 +62,7 @@ The command fails for a model with any of the following.
 - An action that applies an event, directly or in a transition that it runs
 - An action that uses `match` on the result of a rule with `records`, directly or in a transition that it runs
 - An invariant that uses `happened`
+- A rule, action or invariant that uses a map literal. This includes `{}` for an empty map, and a literal in a transition that the action runs.
 - An `actor`, `document`, `requirement` or `design_decision` declaration
 
 ### What the output leaves out

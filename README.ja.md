@@ -49,6 +49,7 @@ lake test
 ## ドキュメント
 
 - [仕様記述言語](docs/ja/language.md): 宣言の種類とモデルの検査
+- [規則の根拠](docs/ja/bases.md): 根拠を書く場所と、`require` が条件を受理する基準
 - [中間表現](docs/ir.md): モデルを表す JSON 形式。策定中で、文書は英語です
 - [制限事項](docs/ja/limitations.md): 言語と検査が対応していない範囲
 - [開発](docs/ja/development.md): リポジトリの構成・テスト・CI

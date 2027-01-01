@@ -37,7 +37,7 @@ This command builds the default target, `Saniwa`: `Saniwa.lean` and the modules 
 
 This command builds the `Tests` library. The checks run during the build, and they also cover `Saniwa/Lemmas.lean`. The main checks are as follows.
 
-- The generated Lean definitions agree with an interpretation of the `#saniwa_ir` JSON, for a test model and prepared inputs.
+- The generated Lean definitions agree with an interpretation of the `#saniwa_ir` JSON, for test models and prepared inputs.
 - Wrong models produce the expected error messages.
 - An event value cannot be built outside its maker.
 - Documents in the `saniwa.ir` format can be read and written, and the checker for references, dates and string values reports the expected problems.

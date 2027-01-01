@@ -67,13 +67,69 @@ claim "A book that is not on the shelf is not available"
 - `design_decision`: モデルの作者による設計判断とその理由です。
 - `basis`: モデルの一部を裏付ける要件と設計判断の組です。要件への従い方は `applies`・`partial`・`stricter` で示します。`partial` と `stricter` には、`because` で理由を書きます。設計判断は `decision` で指定します。
 
-`[loan/limit]` のような角括弧内の ID は、`rule` の全体か一部または `invariant` を根拠に紐付けます。
+`[loan/limit]` のような角括弧内の ID は、モデルの一部を根拠に紐付けます。
 
 ```lean
 basis loan/limit
   "A member has a limit on loans"
   stricter library/loan/limit
            because "The limit also applies to staff."
+```
+
+## 式
+
+宣言の条件と値は、式で記述します。
+
+- 整数: `0` から `9007199254740991` までの値を数字で書きます。加算には `+` を使います。比較には `<`・`<=`・`>`・`>=` を使います。
+- 論理演算: `not`・`and`・`or`・`implies` を使えます。
+- 量化: `for all x in s: ...` は、集合 `s` のすべての要素で条件が成り立つと真になります。`for some x in s: ...` は、条件が成り立つ要素が1つでもあれば真です。
+- 期間: `Duration(600)` は600秒の期間です。引数には、数字で書いた値だけを指定できます。`seconds(d)` は、期間の秒数を整数で返します。
+- 集合と Map: 集合は `{a, b}`、Map は `{k => v}` と書きます。`{}` は空の集合か空の Map です。どちらになるかは、その位置で必要な型によって決まります。同じキーは2回書けません。
+- 場合の判定: `e is Lent(x) where c` は、`e` がその場合で値 `x` が条件 `c` を満たすと真になります。`Option` には `is Some(x) where` を使います。
+- 成功と失敗: `match` は、値を `ok(x)` と `error(e)` に分けます。対象は、`or` を付けた `rule` の結果と `Except` を返す外部関数の値です。`error(e)` の代わりに、失敗の型のすべての場合を列挙することもできます。2つの書き方は混在できません。`transition` では `ok x =>` と `error e =>` の形で書きます。
+
+`Duration`・`seconds`・`Some`・`keys`・`put`・`happened` は組み込みの名前です。これらは宣言の名前に使えません。
+
+次の規則は `Tests/Models/Expressions.lean` からの引用です。
+
+```lean
+rule longLifetime (lifetime : Duration) : Bool
+  "Reports whether a lifetime is at least ten minutes"
+  seconds(lifetime) >= seconds(Duration(600)) or lifetime = Duration(0)
+```
+
+```lean
+rule wanted (lost : Set BookId) (bookId : BookId) : Bool
+  "Reports whether some lost copy is the wanted one"
+  for some book in lost: book = bookId
+```
+
+```lean
+rule eitherMember (member : MemberId) (first : MemberId) (second : MemberId) : Bool
+  "Reports whether the member is one of two"
+  member in {first, second}
+```
+
+```lean
+rule holdsLoan (book : Book) (loanId : LoanId) : Bool
+  "Reports whether the copy is lent under the loan"
+  book.state is Lent(loan) where loan = loanId
+```
+
+```lean
+rule lentAnyway (book : Book) (refused : Bool) : Bool
+  "Reports whether lending fails only because of the limit"
+  match lendable(book, refused)
+    ok(free) => free.state = OnShelf [expressions/shelf]
+    error(failure) => failure = LimitReached [expressions/limit]
+```
+
+Map の書き方は、`Tests/Models/Expressions/Maps.lean` の次の規則が例になります。
+
+```lean
+rule dueTable (first : MemberId) (second : MemberId) : Map MemberId Int
+  "Builds a table of due times"
+  {first => 1, second => 2}
 ```
 
 ## モデルの読み込み
@@ -125,8 +181,10 @@ load_model "Models/Library.lean"
 
 - 角括弧内の ID に対応する `basis` がない。
 - 宣言した `basis` が、どの角括弧内の ID からも参照されていない。
-- `rule` の `require` に ID がなく、条件で根拠を持つ `rule` も呼び出していない。
+- `rule` の `require` に根拠が1つもない。
 - `basis` が指定する要件や設計判断の ID が未知である。
+
+`require` のどこかに根拠が1つあれば、条件は受理されます。印を書ける場所と根拠になるものは、[規則の根拠](bases.md)で説明しています。
 
 ID は `requirement` や `design_decision` で宣言します。宣言のない ID を使う場合は、モデルを読み込む前に Lean 側で登録します。登録には `register_requirement_ids` か `register_decision_ids` を使います。
 

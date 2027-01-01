@@ -67,13 +67,69 @@ claim "A book that is not on the shelf is not available"
 - `design_decision`: a decision of the model author, with its reason.
 - `basis`: the requirements and design decisions that justify a part of the model. `applies`, `partial` and `stricter` state how the model follows a requirement. `partial` and `stricter` need a reason after `because`. `decision` names a design decision.
 
-An ID in brackets, such as `[loan/limit]`, links a rule, a part of a rule, or an invariant to a basis.
+An ID in brackets, such as `[loan/limit]`, links a part of a model to a basis.
 
 ```lean
 basis loan/limit
   "A member has a limit on loans"
   stricter library/loan/limit
            because "The limit also applies to staff."
+```
+
+## Expressions
+
+Declarations write their conditions and values as expressions.
+
+- Whole numbers: write them in digits, from `0` to `9007199254740991`. `+` adds, and `<`, `<=`, `>` and `>=` compare.
+- Boolean operators: `not`, `and`, `or` and `implies`.
+- Quantifiers: `for all x in s: ...` is true when the condition holds for every member of the set `s`. `for some x in s: ...` is true when it holds for at least one member.
+- Durations: `Duration(600)` is a duration of 600 seconds, and it takes only a number written in digits. `seconds(d)` gives the seconds of a duration as a whole number.
+- Sets and maps: `{a, b}` is a set, and `{k => v}` is a map. `{}` is an empty set or an empty map, as the type at that position requires. The same key cannot be written twice.
+- Case tests: `e is Lent(x) where c` is true when `e` is that case and the condition `c` holds for its value `x`. Use `is Some(x) where` for an `Option`.
+- Success and failure: `match` splits a value into `ok(x)` and `error(e)`. Such a value is the result of a rule with `or`, or of an external function that returns `Except`. Instead of `error(e)`, you can list every case of the failure type, but you cannot mix the two forms. In a transition, write `ok x =>` and `error e =>`.
+
+`Duration`, `seconds`, `Some`, `keys`, `put` and `happened` are provided names. A declaration cannot use them as its name.
+
+The following rules are from `Tests/Models/Expressions.lean`.
+
+```lean
+rule longLifetime (lifetime : Duration) : Bool
+  "Reports whether a lifetime is at least ten minutes"
+  seconds(lifetime) >= seconds(Duration(600)) or lifetime = Duration(0)
+```
+
+```lean
+rule wanted (lost : Set BookId) (bookId : BookId) : Bool
+  "Reports whether some lost copy is the wanted one"
+  for some book in lost: book = bookId
+```
+
+```lean
+rule eitherMember (member : MemberId) (first : MemberId) (second : MemberId) : Bool
+  "Reports whether the member is one of two"
+  member in {first, second}
+```
+
+```lean
+rule holdsLoan (book : Book) (loanId : LoanId) : Bool
+  "Reports whether the copy is lent under the loan"
+  book.state is Lent(loan) where loan = loanId
+```
+
+```lean
+rule lentAnyway (book : Book) (refused : Bool) : Bool
+  "Reports whether lending fails only because of the limit"
+  match lendable(book, refused)
+    ok(free) => free.state = OnShelf [expressions/shelf]
+    error(failure) => failure = LimitReached [expressions/limit]
+```
+
+A map is written as in this rule from `Tests/Models/Expressions/Maps.lean`.
+
+```lean
+rule dueTable (first : MemberId) (second : MemberId) : Map MemberId Int
+  "Builds a table of due times"
+  {first => 1, second => 2}
 ```
 
 ## Loading a model
@@ -125,8 +181,10 @@ Each of the following is an error.
 
 - An ID in brackets has no `basis`.
 - A `basis` is declared, but no ID in brackets refers to it.
-- A `require` step of a rule has no ID, and its condition calls no rule that has a basis.
+- A `require` step of a rule has no basis at all.
 - A `basis` names an unknown requirement or design decision ID.
+
+One basis anywhere in a `require` step is enough. [Bases of rules](bases.md) explains where to write an ID and what counts as a basis.
 
 You declare the IDs with `requirement` and `design_decision`. To use an ID without such a declaration, register it in Lean with `register_requirement_ids` or `register_decision_ids` before the model is loaded.
 

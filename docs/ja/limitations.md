@@ -20,7 +20,7 @@
 - 状態: 構造体 `Saniwa.Model.World` です。各フィールドが状態変数になります。
 - 外部関数: `opaque` で宣言する定数です。
 
-状態変数の型には、`Int`・`Bool`・`Option`・`Saniwa.Model.Set`・`Saniwa.Model.Map` と `Saniwa.Model` の型を使えます。定義の例は `Tests/Vocabulary.lean` にあります。
+状態変数の型には、`Int`・`Bool`・`Option`・`Except`・`Saniwa.Model.Set`・`Saniwa.Model.Map` と `Saniwa.Model` の型を使えます。定義の例は `Tests/Vocabulary.lean` にあります。
 
 ### 存在しないキーの読み取り
 
@@ -32,9 +32,15 @@
 - `where` の条件を持つ `rule` は、`action`・`invariant`・`claim` から呼び出せません。
 - 再帰する宣言は記述できません。
 - モデルに書ける `history` の宣言は1つだけです。
-- 値を2つ以上持つコンストラクタは、`match` で扱えません。
+- 値を2つ以上持つコンストラクタは、`match` と `is` で扱えません。
+- `records` を持つ `rule` の結果を `match` できるのは、`transition` だけです。その場合は `error` の形を使えないので、失敗の型のすべての場合を列挙します。
+- 失敗の型に `ok` か `error` という名前の場合があると、その結果は `match` で扱えません。
 
 ## 検査の制限
+
+### 根拠の書き忘れ
+
+1行の `require` で根拠のある条件とない条件をつなぐと、根拠の書き忘れは検出できません。詳しくは[規則の根拠](bases.md)を参照してください。
 
 ### 不変条件と主張
 
@@ -56,6 +62,7 @@ saniwa-lean は、引用文と原文を自動で照合しません。`verified` 
 - イベントを適用する `action`。`run` した `transition` での適用も含みます
 - `records` を持つ `rule` の結果を `match` する `action`。`run` した `transition` 内の `match` も含みます
 - `happened` を使う `invariant`
+- Map のリテラルを使う `rule`・`action`・`invariant`。空の Map を表す `{}` と、`action` が実行する `transition` 内のリテラルも含みます
 - `actor`・`document`・`requirement`・`design_decision` の宣言
 
 ### 出力に含まれない内容

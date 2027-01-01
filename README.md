@@ -49,6 +49,7 @@ lake test
 ## Documentation
 
 - [Specification language](docs/language.md): declarations, and the checks on a model
+- [Bases of rules](docs/bases.md): where to write a basis, and what `require` accepts
 - [Intermediate representation](docs/ir.md): the JSON format for models, still unfinished
 - [Limitations](docs/limitations.md): what the language and the checks do not cover
 - [Development](docs/development.md): the repository layout, tests and CI
