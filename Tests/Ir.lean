@@ -269,6 +269,49 @@ private def nonEmptyMissing : List Case :=
    filled 0 "LockerId" "value" "L1",
    filled 0 "LockerId" "type" "CourierId"]
 
+private def settingCall : Expr := .call "collect" [.int 1, .int 1, .int 1, .int 1]
+
+private def applied (value : Expr) (message : String) : Case :=
+  { target := "applications.0.steps.0.value", change := replace (expression value),
+    path := "$.applications[0].steps[0].value", message }
+
+private def settingDependent : List Case :=
+  [applied (.setting "lateCollection") "an application cannot depend on setting \"lateCollection\"",
+   applied settingCall
+     "an application cannot depend on setting \"lateCollection\", which \"collect\" uses"]
+
+private def grace : Setting :=
+  { name := "grace", summary := "", within := "locker-handbook/hold/late-collection",
+    affects := [], default := "short",
+    options :=
+      [{ name := "short", summary := "", stances := [] },
+       { name := "long", summary := "", stances := [] }] }
+
+private def graceful : Function :=
+  { name := "graceful", summary := "", params := [], uses := ["grace"], returns := .bool,
+    body := .binary .eq (.setting "grace") (.variant "grace" "short" none), basis := none }
+
+private def graced : Json → Json :=
+  changed "settings" (push (Encode.setting grace)) ∘
+    changed "functions" (push (Encode.function graceful)) ∘
+    changed "invariants.1.formula" (replace (expression (.call "graceful" [])))
+
+private def unchosen : Case :=
+  { target := "", change := graced, path := "$.invariants[1].failsUnder[0].counterexample",
+    message :=
+      "counterexample \"lateCollectionAllowed\" does not choose setting \"grace\", which the invariant uses" }
+
+private def failureMatch (free : Option String) : Expr :=
+  .«match»
+    (.failed (.variant "LockerState" "Free" none) .bool (.named "LockerState") "CodeRejected")
+    (.outcome .bool (.named "LockerState") "CodeRejected" ["OutOfService"])
+    [{ variant := "ok", binder := some "value", body := .«local» "value" },
+     { variant := "Free", binder := free, body := .bool true },
+     { variant := "Holding", binder := some "digest",
+       body := .binary .eq (.«local» "digest") (.«local» "digest") },
+     { variant := "OutOfService", binder := some "rejected",
+       body := .binary .eq (.«local» "rejected") (.«local» "rejected") }]
+
 private def broken : List Case :=
   [body 0 (.«local» "nobody") "unbound local \"nobody\"" ".name",
    body 0 (.state "nothing") "unknown state variable \"nothing\"" ".name",
@@ -609,7 +652,10 @@ private def issuesOf (target : String) (change : Json → Json) : IO (List Issue
 
 #eval show IO Unit from do
   let mut missed : List String := []
-  for c in broken ++ misdated ++ misspelled ++ nonEmptyMissing ++ duplicated ++ repeated do
+  let unbindable := body 0 (failureMatch (some "free")) "case \"Free\" carries no value to bind"
+    ".branches[1].binder"
+  for c in broken ++ misdated ++ misspelled ++ nonEmptyMissing ++ settingDependent ++
+      [unbindable, unchosen] ++ duplicated ++ repeated do
     let issues ← issuesOf c.target c.change
     unless issues.contains { path := c.path, message := c.message } do
       missed := missed ++
@@ -629,7 +675,12 @@ private def allowed : List (String × (Json → Json)) :=
    ("", literal .text "abcdef"),
    ("", literal .text "abcdefghijkl"),
    ("", literal .text "😀😀😀😀😀😀😀😀😀😀😀😀"),
-   ("choices.1.value.items.0", set "value" "\n=")]
+   ("choices.1.value.items.0", set "value" "\n="),
+   ("invariants.0.formula", replace (expression settingCall)),
+   ("invariants.1.formula", replace (expression settingCall)),
+   ("functions.0.body", replace (expression (failureMatch none))),
+   ("", changed "counterexamples.0.settings"
+       (push (Encode.settingChoice { setting := "grace", option := "long" })) ∘ graced)]
 
 #eval show IO Unit from do
   for (target, change) in allowed do
@@ -659,5 +710,19 @@ private def allowed : List (String × (Json → Json)) :=
       bases := [{ id := "a/b", title := "", items := [] }] } ==
   [{ path := "$.constants[0].value.seconds",
      message := "the integer is outside the supported range" }]
+
+private def bounded (min max : Nat) : Model :=
+  { types :=
+      [{ name := "T", shape := .text none (some { min, max }) false, missing := .text "T" "",
+         basis := none }] }
+
+#guard validate (bounded 0 maxInt) == []
+
+#guard validate (bounded 0 (maxInt + 1)) ==
+  [{ path := "$.types[0].length.max", message := "the integer is outside the supported range" }]
+
+#guard validate (bounded (maxInt + 1) (maxInt + 1)) ==
+  [{ path := "$.types[0].length.min", message := "the integer is outside the supported range" },
+   { path := "$.types[0].length.max", message := "the integer is outside the supported range" }]
 
 end Tests.Ir

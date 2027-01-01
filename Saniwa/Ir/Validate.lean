@@ -14,6 +14,7 @@ namespace Validate
 private structure State where
   issues : Array Issue := #[]
   bound : List String := []
+  used : List String := []
 
 private abbrev M := StateM State
 
@@ -87,6 +88,7 @@ private structure Context where
   readsState : Bool := false
   readsHistory : Bool := false
   readsSettings : Bool := false
+  forbidsSettings : Bool := false
   allowsDisabled : Bool := false
   uses : Option (List String) := some []
   makes : Option String := none
@@ -186,7 +188,8 @@ private def matchCases (m : Model) (path : String) (variants : List String) :
     let cases := errorCases m err
     ensure (!(cases.getD []).any (·.1 == "ok")) s!"{path}.scrutineeTy"
       "the error type of a matched outcome cannot have a case named \"ok\""
-    pure <| cases.map fun cs => ("ok", true) :: cs.map fun c => (c.1, failures.contains c.1)
+    pure <| cases.map fun cs =>
+      ("ok", true) :: cs.map fun c => (c.1, failures.contains c.1 || c.2)
   | _ => pure none
 
 private def branches {α : Type} (cx : Context) (path : String) (scrutineeTy : Ty)
@@ -222,6 +225,10 @@ private def arity (path what name : String) (expected actual : Nat) : M Unit :=
     s!"{what} \"{name}\" takes {expected} arguments, but {actual} are given"
 
 private def usesCovered (cx : Context) (path name : String) (needed : List String) : M Unit := do
+  modify fun s => { s with used := s.used ++ needed }
+  if cx.forbidsSettings then
+    for s in needed do
+      report path s!"an application cannot depend on setting \"{s}\", which \"{name}\" uses"
   let some uses := cx.uses | return
   for s in needed do
     ensure (uses.contains s) path
@@ -254,7 +261,8 @@ private partial def expr (cx : Context) (path : String) (e : Expr) : M Unit := d
     ensure (m.choices.any (·.name == n)) s!"{path}.name" s!"unknown choices \"{n}\""
   | .setting n =>
     ensure (findSetting m n).isSome s!"{path}.name" s!"unknown setting \"{n}\""
-    ensure cx.readsSettings path "a setting can be read only by a function"
+    if cx.forbidsSettings then report path s!"an application cannot depend on setting \"{n}\""
+    else ensure cx.readsSettings path "a setting can be read only by a function"
     if cx.readsSettings then
       ensure ((cx.uses.getD []).contains n) path
         s!"setting \"{n}\" is read but not listed in uses"
@@ -533,6 +541,10 @@ private def vocabulary (m : Model) : M Unit := do
     | .text _ length _ =>
       ensure (length.all fun l => l.min ≤ l.max) s!"{path}.length"
         "the minimum length exceeds the maximum length"
+      ensure (length.all fun l => l.min ≤ maxInt) s!"{path}.length.min"
+        "the integer is outside the supported range"
+      ensure (length.all fun l => l.max ≤ maxInt) s!"{path}.length.max"
+        "the integer is outside the supported range"
     | .enum cases => unique "case" (entries s!"{path}.cases" "" id cases)
     | .union cases =>
       unique "case" (entries s!"{path}.cases" "name" (·.name) cases)
@@ -593,7 +605,8 @@ private def storage (m : Model) : M Unit := do
     eventRef m s!"{path}.event" a.event
     newDeclaration
     bindLocal s!"{path}.binder" a.binder
-    let cx : Context := { model := m, scope := [a.binder], readsState := true }
+    let cx : Context :=
+      { model := m, scope := [a.binder], readsState := true, forbidsSettings := true, uses := none }
     each s!"{path}.steps" a.steps (stmt cx .application)
     let assigned := a.steps.filterMap fun
       | .assign var _ => some var
@@ -677,14 +690,19 @@ private def settings (m : Model) : M Unit :=
               s!"{p}.evidence.invariant"
               s!"invariant \"{name}\" does not apply under option \"{o.name}\""
 
+private def settingsUsed (cx : Context) (e : Expr) : List String :=
+  ((expr cx "" e).run {}).2.used.eraseDups
+
 private def properties (m : Model) : M Unit := do
+  let invariantContext : Context :=
+    { model := m, readsState := true, readsHistory := true, uses := none }
   unique "invariant" (entries "$.invariants" "name" (·.name) m.invariants)
   unique "claim" (entries "$.claims" "title" (·.title) m.claims)
   unique "counterexample" (entries "$.counterexamples" "name" (·.name) m.counterexamples)
   each "$.invariants" m.invariants fun path i => do
     newDeclaration
     basisRef m s!"{path}.basis" i.basis
-    expr { model := m, readsState := true, readsHistory := true } s!"{path}.formula" i.formula
+    expr invariantContext s!"{path}.formula" i.formula
     match i.when with
     | none =>
       ensure i.failsUnder.isEmpty s!"{path}.failsUnder" "failsUnder requires \"when\""
@@ -706,6 +724,9 @@ private def properties (m : Model) : M Unit := do
           ensure (c.settings.contains { setting := choice.setting, option := f.option })
             s!"{p}.counterexample"
             s!"counterexample \"{f.counterexample}\" does not choose option \"{f.option}\""
+          for name in settingsUsed invariantContext i.formula do
+            ensure (c.settings.any (·.setting == name)) s!"{p}.counterexample"
+              s!"counterexample \"{f.counterexample}\" does not choose setting \"{name}\", which the invariant uses"
   each "$.claims" m.claims fun path c => do
     newDeclaration
     let base : Context := { model := m, readsState := true, allowsDisabled := true, uses := none }

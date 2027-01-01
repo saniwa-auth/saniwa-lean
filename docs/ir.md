@@ -80,7 +80,7 @@ The missing values of the built-in types are as follows.
 - `option` gives `none`.
 - `set` and `map` give the empty collection.
 
-An event has no missing value. A producer must not use `mapGet` on a map whose values are events.
+An event, a `result` value, an `outcome` value, and a value of a setting type have no missing value. A producer must not use `mapGet` on a map whose values have one of these types. A producer reads such a map with `letKey`.
 
 ### History
 
@@ -243,7 +243,7 @@ The case names depend on `scrutineeTy`.
 - An enum, a union, or a setting: the names of its cases or options.
 - `result`, whole form: `ok` carries the success value, and `error` carries the error value.
 - `result`, flat form: `ok`, and one branch for each case of the error type. A branch carries the payload of the case, if the case has one.
-- `outcome`: `ok`, and one branch for each case of the error type. The branch of a case in `failures` carries the recorded event. Any other failure branch carries no value.
+- `outcome`: `ok`, and one branch for each case of the error type. The branch of a case in `failures` carries the recorded event. The branch of any other failure case carries the payload of the case, if the case has one.
 
 A `result` match has the whole form when a branch is named `error`, or when the error type has no cases. Otherwise it has the flat form. The error type of a matched result therefore has no case named `ok` or `error`.
 
@@ -380,6 +380,8 @@ A function is `{"name":String,"summary":String,"params":[Param],"uses":[String],
 
 An application is `{"event":String,"binder":String,"steps":[S],"unchanged":[String]}`. It states how one event changes the state. The `binder` names the event. The steps are `assign` statements only, so an application always happens. Every state variable is either assigned or listed in `unchanged`.
 
+An application cannot depend on a setting, neither directly nor through a function that it calls. The event and the state alone therefore decide the result of an application. A producer puts a value that varies with a setting into a field of the event.
+
 ### Transitions
 
 A transition is `{"name":String,"params":[{"name":String,"ty":T}],"binds":[Binding],"steps":[S],"additional"?:T,"usesHistory":Boolean,"uses":[String]}`. `additional` is the type of the value that `also` passes to the additional updates.
@@ -398,6 +400,8 @@ An invariant is `{"name":String,"basis":String,"formula":E,"when"?:{"setting":St
 
 The formula is a Boolean expression over the state and the history. It holds initially, and every action preserves it, including the attacker actions. With `when`, this applies only to deployments that choose that option. `failsUnder` then names a counterexample for every other option of the setting. Without `when`, `failsUnder` is empty.
 
+The formula cannot read a setting directly, but it can call a function that depends on a setting. Such a call uses the option that the deployment chose. An invariant has no `uses` key.
+
 ### Claims
 
 A claim is `{"title":String,"proof":String,"variables":[{"name":String,"ty":T}],"premise":P,"conclusion":P}`. It states that the premise implies the conclusion for all values of the variables. A claim that reads the state holds for every state. A claim holds under every option of every setting. `proof` is `pending` or `external`.
@@ -407,8 +411,9 @@ A claim is `{"title":String,"proof":String,"variables":[{"name":String,"ty":T}],
 A counterexample is a run that ends with a violated invariant. Its shape is `{"name":String,"settings":[{"setting":String,"option":String}],"start":[{"variable":String,"value":E}],"steps":[{"action":String,"args":[{"name":String,"value":E}]}]}`.
 
 - `settings` chooses an option for every setting that the actions in `steps` use.
+- When an invariant names the counterexample in `failsUnder`, `settings` also chooses the option of that entry for the `when` setting of the invariant, and an option for every setting that the formula of the invariant uses. A formula uses a setting through the functions that it calls.
 - `start` replaces some variables of the initial state. The other variables keep their initial values, and the history is empty. The model does not claim that this state is reachable.
-- The start state satisfies every invariant that applies under the chosen options.
+- The start state satisfies every invariant that applies under the chosen options. This rule covers only an invariant for which `settings` chooses the `when` setting and every setting that the formula uses.
 - `args` gives a value for each `pick` of the action, by name. Every step happens.
 - After the last step, the invariant that refers to this counterexample is false.
 
@@ -423,6 +428,9 @@ A valid document satisfies all of the following rules. The Lean reference check 
 - Every `match` covers each case exactly once.
 - Calls and `run` statements have the right number of arguments.
 - `uses` lists every setting that a declaration needs, and `usesHistory` is exact.
+- An application does not depend on a setting, neither directly nor through a function that it calls.
+- A counterexample chooses an option for every setting that the actions in its steps use.
+- A counterexample that an invariant names in `failsUnder` chooses the option of that entry for the `when` setting of the invariant, and chooses every setting that the formula of the invariant uses.
 - Each construct appears only where this page allows it.
 - A text type has a minimum length that does not exceed its maximum length.
 - The `under` chain of a requirement stays in one document and has no cycle.
@@ -437,4 +445,5 @@ The reference check does not check the types of expressions. It also does not ch
 - Functions, transitions, and constants have no cycles.
 - `requires` conditions hold at every internal call.
 - A `mapLit` has distinct keys.
+- No `mapGet` expression reads a map whose values are events, `result` values, `outcome` values, or values of a setting type.
 - A `text` literal of a type with `uri` set to `true` follows the URI syntax, unless its value is empty.
