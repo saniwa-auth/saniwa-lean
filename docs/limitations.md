@@ -14,15 +14,15 @@ This page lists what saniwa-lean does not do yet. It covers the scope of the pro
 
 ### Definitions written in ordinary Lean
 
-You cannot declare external functions in the syntax of saniwa-lean. Define them in ordinary Lean in the `Saniwa.Model` namespace, and import them before the model.
-
-You can declare types and state in the syntax of saniwa-lean. You can also write them by hand in the same namespace. However, a model has either one `state` declaration or a handwritten `World`.
+You can declare types, state and external functions in the syntax of saniwa-lean. You can also write them by hand in ordinary Lean. Define handwritten ones in the `Saniwa.Model` namespace, and import them before the model. However, a model has either one `state` declaration or a handwritten `World`.
 
 The following rules apply to handwritten definitions.
 
 - Types: a `structure` or an `inductive`.
 - State: the structure `Saniwa.Model.World`. Each field is a state variable.
 - External functions: constants declared with `opaque`.
+
+Because a handwritten external function is `opaque`, a proof cannot show that its result is a particular value. You therefore cannot build a counterexample that depends on the result.
 
 The type of a state variable can be `Int`, `Bool`, `Option`, `Except`, `Saniwa.Model.Set`, `Saniwa.Model.Map`, or a type in `Saniwa.Model`. `Tests/Vocabulary.lean` has examples of these definitions.
 
@@ -33,6 +33,8 @@ Except when `m[k]` is the whole value of a `let`, as in `let x = m[k]`, reading 
 ### Not supported
 
 - A parameter of a `transition` cannot have a condition.
+- A parameter of an external function cannot have a condition.
+- The value of a `const`, of `choices` or of an initial state cannot use an external function.
 - A rule with `where` conditions cannot be called in an `action`, an `invariant`, a `claim` or an `on` declaration.
 - Declarations cannot be recursive.
 - A model can have only one `history` declaration.
@@ -98,7 +100,7 @@ The command fails for a model with any of the following.
 - External function declarations
 - Transitions that no action runs
 
-When the command writes the file, it prints a list of omitted declarations. The list covers declared types, fixed values and the state.
+When the command writes the file, it prints a list of omitted declarations. The list covers declared types and fixed values. It also covers declared external functions and the state.
 
 ### The intermediate representation
 

@@ -165,7 +165,7 @@ Subject.verifies [Saniwa.Model.sha256.External] :
 
 saniwa-lean declares no instance.
 
-### Claims
+### Claims about external functions
 
 A claim holds for every implementation of the functions that it uses.
 
