@@ -33,8 +33,9 @@ Except when `m[k]` is the whole value of a `let`, as in `let x = m[k]`, reading 
 - Declarations cannot be recursive.
 - A model can have only one `history` declaration.
 - `match` and `is` cannot handle a constructor that carries more than one value.
-- Only a `transition` can use `match` on the result of a rule with `records`. It cannot use the `error` form there, and lists every case of the failure type.
+- Only a `transition` or an `action` can use `match` on the result of a rule with `records`. Such a `match` cannot use the `error` form, and lists every case of the failure type.
 - A `match` cannot handle a result whose failure type has a case named `ok` or `error`.
+- Keys of a map literal that are written differently but have the same value are not detected as duplicates. The later value is used.
 
 ## Checks
 

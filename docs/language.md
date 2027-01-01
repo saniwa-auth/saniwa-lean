@@ -84,9 +84,9 @@ Declarations write their conditions and values as expressions.
 - Boolean operators: `not`, `and`, `or` and `implies`.
 - Quantifiers: `for all x in s: ...` is true when the condition holds for every member of the set `s`. `for some x in s: ...` is true when it holds for at least one member.
 - Durations: `Duration(600)` is a duration of 600 seconds, and it takes only a number written in digits. `seconds(d)` gives the seconds of a duration as a whole number.
-- Sets and maps: `{a, b}` is a set, and `{k => v}` is a map. `{}` is an empty set or an empty map, as the type at that position requires. The same key cannot be written twice.
-- Case tests: `e is Lent(x) where c` is true when `e` is that case and the condition `c` holds for its value `x`. Use `is Some(x) where` for an `Option`.
-- Success and failure: `match` splits a value into `ok(x)` and `error(e)`. Such a value is the result of a rule with `or`, or of an external function that returns `Except`. Instead of `error(e)`, you can list every case of the failure type, but you cannot mix the two forms. In a transition, write `ok x =>` and `error e =>`.
+- Sets and maps: `{a, b}` is a set, and `{k => v}` is a map. `{}` is an empty set or an empty map, as the type at that position requires. A duplicate key in a map is an error only when both keys are written the same way, ignoring parentheses and marks. Otherwise the later value is used.
+- Case tests: `e is Lent(x) where c` is true when `e` is `Lent` and the condition `c` holds for its value `x`. Use `is Some(x) where` for an `Option`.
+- Success and failure: `match` splits a value into `ok(x)` and `error(e)`. Such a value is the result of a rule with `or`, or of an external function that returns `Except`. Instead of `error(e)`, you can list every case of the failure type, but you cannot mix the two forms. In a `transition` or an `action`, write `ok x =>` and `error e =>`.
 
 `Duration`, `seconds`, `Some`, `keys`, `put` and `happened` are provided names. A declaration cannot use them as its name.
 
