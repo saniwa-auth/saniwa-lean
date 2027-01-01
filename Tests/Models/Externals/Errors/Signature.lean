@@ -34,6 +34,12 @@ external snapshot (world : World) : Bool [catalogue/default]
 external numbered (card : CardNumber) : Bool or Int [catalogue/default]
   "Fails with a number"
 
+external emptied (card : CardNumber) : Bool or World [catalogue/default]
+  "Fails with the state"
+
+external compared (card : CardNumber) : Bool or Incomparable [catalogue/default]
+  "Fails with a type that cannot be compared"
+
 external missing (card : Barcode) : Bool [catalogue/default]
   "Names an undefined type"
 

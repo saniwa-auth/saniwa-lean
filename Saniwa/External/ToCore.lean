@@ -15,13 +15,10 @@ private def externalTy (stx : Syntax) : M Ty := do
   storedTy stx
 
 private def failureTy (name : Ident) : M Ty := do
-  let env ← getEnv
-  let ty ← tyOfName name
-  let .named n := ty
-    | throwErrorAt name
-        s!"the failure type of an external function must be a named type, not {Core.showTy ty}"
-  if (eventOf env n).isSome then
-    throwErrorAt name s!"an external function cannot take or return an event: {n}"
+  let ty ← externalTy (mkNode ``tyNamed #[name])
+  unless ty matches .named .. do
+    throwErrorAt name
+      s!"the failure type of an external function must be a named type, not {Core.showTy ty}"
   return ty
 
 def trExternal (d : Syntax) : M Core.Decl := do

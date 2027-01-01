@@ -149,8 +149,7 @@ partial def freeVars (env : Environment) (stx : Syntax) (bound : List String := 
   let bare (a : Syntax) (t : Ty) : Option (String × Ty × Syntax) :=
     if a.getNumArgs == 1 && a[0].isIdent && a[0].getId.components.length == 1 then
       let v := nameOf a[0]
-      if !bound.contains v && (externOf env v).isNone && (externalOf env v).isNone &&
-          !state.any (·.1 == v) &&
+      if !bound.contains v && (externOf env v).isNone && !state.any (·.1 == v) &&
           (constantOf env (some t) v).isNone then
         some (v, t, a[0])
       else none
