@@ -80,7 +80,7 @@ The missing values of the built-in types are as follows.
 - `option` gives `none`.
 - `set` and `map` give the empty collection.
 
-An event, a `result` value, an `outcome` value, and a value of a setting type have no missing value. A producer must not use `mapGet` on a map whose values have one of these types. A producer reads such a map with `letKey`.
+An event, a `result` value, an `outcome` value, and a value of a setting type have no missing value. A producer must not use `mapGet` on a map whose values have one of these types. A transition or an action reads such a map with `letKey`. Other declarations have no bindings, so they cannot read a value of such a map.
 
 ### History
 
@@ -380,7 +380,7 @@ A function is `{"name":String,"summary":String,"params":[Param],"uses":[String],
 
 An application is `{"event":String,"binder":String,"steps":[S],"unchanged":[String]}`. It states how one event changes the state. The `binder` names the event. The steps are `assign` statements only, so an application always happens. Every state variable is either assigned or listed in `unchanged`.
 
-An application cannot depend on a setting, neither directly nor through a function that it calls. The event and the state alone therefore decide the result of an application. A producer puts a value that varies with a setting into a field of the event.
+An application cannot depend on a setting, neither directly nor through a function that it calls. An application can read a deployment parameter. The event, the state, and the deployment parameters therefore decide the result of an application. A producer puts a value that varies with a setting into a field of the event.
 
 ### Transitions
 
