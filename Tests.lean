@@ -1,6 +1,8 @@
 import Lean
 import Saniwa
 import Tests.Axioms
+import Tests.Bases
+import Tests.BuiltinNames
 import Tests.Claims
 import Tests.Errors
 import Tests.Forge

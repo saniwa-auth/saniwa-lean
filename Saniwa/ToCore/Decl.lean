@@ -131,9 +131,9 @@ def trAction (d : Syntax) : M Core.Decl := do
 
 def trInvariant (d : Syntax) : M Core.Decl := do
   let env ← getEnv
-  let history := (callHeads d).any (nameOf · == "happened")
-  let caps := Caps.invariant (if history then historyEvents env else [])
+  let caps := Caps.invariant (historyEvents env)
   let formula ← tr { caps } (some .bool) ⟨d[3]⟩
+  let history := formula.subexprs.any (· matches .happened ..)
   return .invariant d (declName d) (idText d[2][1]) formula history
 
 partial def freeVars (env : Environment) (stx : Syntax) (bound : List String := []) :

@@ -215,6 +215,21 @@ where
     let arity (n : Nat) : M Unit := do
       unless args.size == n do
         throwErrorAt f s!"{name} takes {n} arguments, but {args.size} are given"
+    if let some (.named n) := want then
+      if let some cs := ctorsOf env n then
+        match cs.find? (·.1 == name) with
+        | some (_, some payload) =>
+          arity 1
+          let a ← tr ctx (some payload) args[0]!
+          return .ctor (info (.named n)) n name (some a)
+        | some (_, none) =>
+          if builtins.contains name then
+            throwErrorAt f s!"case {name} of {n} carries no value, so write {name} without \"(...)\""
+        | none => pure ()
+    let optionCase := name == "Some" && want matches some (.option _)
+    if builtins.contains name && !optionCase && (externOf env name).isSome then
+      throwErrorAt f
+        s!"{name} is the name of a provided definition, but the vocabulary also has a function named {name}. Rename the function in the vocabulary"
     if name == "Some" then
       arity 1
       let inner := match want with | some (.option i) => some i | _ => none
@@ -253,12 +268,6 @@ where
       let k ← tr ctx (some kt) args[1]!
       let v ← tr ctx (some vt) args[2]!
       return .mapPut (info m.ty) m k v
-    if let some (.named n) := want then
-      if let some cs := ctorsOf env n then
-        if let some (_, some payload) := cs.find? (·.1 == name) then
-          arity 1
-          let a ← tr ctx (some payload) args[0]!
-          return .ctor (info (.named n)) n name (some a)
     let (params, ret, isRule, guarded) ← match ruleOf env name with
       | some d => pure (d.paramTys, d.sigTy, true, d.guarded)
       | none => match externOf env name with
