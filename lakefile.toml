@@ -15,5 +15,5 @@ text = true
 
 [[lean_lib]]
 name = "Tests"
-globs = ["Tests", "Tests.Declarations.+", "Tests.Regression.+", "Tests.Rework.+"]
+globs = ["Tests", "Tests.Declarations.+", "Tests.Preservation.+", "Tests.Regression.+", "Tests.Rework.+"]
 needs = ["models"]

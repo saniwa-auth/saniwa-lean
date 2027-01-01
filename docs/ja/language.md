@@ -51,7 +51,7 @@ rule lend (book : Book where book.state = OnShelf) (bookId : BookId) (loanId : L
 
 ### 性質の宣言
 
-- `invariant`: 状態と履歴に関する条件です。根拠の ID を必ず指定します。
+- `invariant`: 状態と履歴に関する条件です。根拠の ID を必ず指定します。宣言しただけでは証明されません。証明の方法は[不変条件](invariants.md)で説明しています。
 - `claim`: 前提が成り立てば結論も成り立つという主張です。呼び出しの引数や状態の Map のキーに書いた未定義の名前は、変数になります。主張の対象は、変数のすべての値です。状態を読む主張は、すべての状態も対象にします。各主張には `proof pending` か `proof external` を指定します。
 
 ```lean

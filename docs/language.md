@@ -51,7 +51,7 @@ rule lend (book : Book where book.state = OnShelf) (bookId : BookId) (loanId : L
 
 ### Properties
 
-- `invariant`: a condition on the state and the history. It must have the ID of a basis.
+- `invariant`: a condition on the state and the history. It must have the ID of a basis. Declaring it does not prove it. [Invariants](invariants.md) explains how to prove it.
 - `claim`: a statement that the premise implies the conclusion. An otherwise undefined name becomes a variable when it is an argument of a call or a key of a state map. The claim covers every value of its variables. A claim that reads the state also covers every state. Each claim says `proof pending` or `proof external`.
 
 ```lean
