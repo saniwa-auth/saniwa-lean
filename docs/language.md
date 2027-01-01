@@ -17,8 +17,12 @@ A model builds on definitions written in ordinary Lean.
 ### Behavior
 
 - `rule`: a function that does not read the state. Its body is an expression, a `match`, or a list of `require` steps followed by `ok`. With `or` in the result type, a rule can return a failure. With `records`, a failing rule can also record an event. A parameter can have a condition after `where`.
-- `transition`: a named change of the state. It reads and updates state variables. It does not happen when a `require` condition is false or when it reaches `disabled`. A transition can run another transition with `run`. The caller can add updates with `also` at the place where the callee writes `also(...)`.
-- `action`: one step of the system. `pick` and `generate` choose an input from a set, and `generate` is for a value that the system creates. `no response` records why the action sends no response.
+- `transition`: a named change of the state. It reads and updates state variables. A transition can run another transition with `run`. The caller can add updates with `also` at the place where the callee writes `also(...)`. A transition does not happen in the following cases.
+  - A `require` condition is false.
+  - It reaches `disabled`.
+  - The map in `let x = m[k]` does not have the key.
+  - A transition that it runs with `run` does not happen.
+- `action`: one step of the system. `pick` and `generate` choose an input from a set, and `generate` is for a value that the system creates. `no response` records why the action sends no response. An action does not happen in the same cases as a transition. It also does not happen when the value of a `pick` or `generate` is not in the set.
 - `attacker action`: a step that an attacker can take.
 - `event`: the type of a record of something that happened. `from` names the only rule that can create the event.
 - `on`: how the state changes when an event is applied with `apply`.
@@ -120,7 +124,7 @@ Only the rule named by `from` can write a value of an event. The generated Lean 
 Each of the following is an error.
 
 - An ID in brackets has no `basis`.
-- No ID in brackets refers to a `basis`.
+- A `basis` is declared, but no ID in brackets refers to it.
 - A `require` step of a rule has no ID, and its condition calls no rule that has a basis.
 - A `basis` names an unknown requirement or design decision ID.
 

@@ -22,13 +22,17 @@ You cannot declare types, state or external functions in the syntax of saniwa-le
 
 The type of a state variable can be `Int`, `Bool`, `Option`, `Saniwa.Model.Set`, `Saniwa.Model.Map`, or a type in `Saniwa.Model`. `Tests/Vocabulary.lean` has examples of these definitions.
 
+### Reading a missing key
+
+Except when `m[k]` is the whole value of a `let`, as in `let x = m[k]`, reading a key that the map does not have is not an error. `m[k]` gives the default value of the type.
+
 ### Not supported
 
 - A parameter of a `transition` cannot have a condition.
 - A rule with `where` conditions cannot be called in an `action`, an `invariant` or a `claim`.
 - Declarations cannot be recursive.
 - A model can have only one `history` declaration.
-- A `match` cannot handle a case that carries more than one value.
+- A `match` cannot handle a constructor that carries more than one value.
 
 ## Checks
 
@@ -63,5 +67,5 @@ The command fails for a model with any of the following.
 
 ### The intermediate representation
 
-- Nothing converts a model into the format that [Intermediate representation](ir.md) defines. `Saniwa/Ir/` has the types of that format, a JSON reader and writer, and a reference check.
+- Nothing converts a model into the format that [Intermediate representation](ir.md) defines. `Saniwa/Ir/` has the types of that format, a JSON reader and writer, and a checker for references, dates and string values.
 - The format has version `0`. It can change without a new version number.

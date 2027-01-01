@@ -14,7 +14,7 @@
   - `Emit.lean`・`Emit/`・`Events.lean`・`Obligation.lean`: Lean の定義の生成と引数の条件の証明
   - `Prelude.lean`・`Outcome.lean`・`Lemmas.lean`: 生成した定義が使う型と証明用の補題
   - `Ir.lean`: `#saniwa_ir` の出力
-  - `Ir/`: `saniwa.ir` 形式の型定義・JSON の読み書き・参照の検査
+  - `Ir/`: `saniwa.ir` 形式の型定義・JSON の読み書きと、参照・日付・文字列の値の検査
 - `Saniwa.lean`: ライブラリの最上位モジュール
 - `Tests.lean`・`Tests/`: テスト。テストが読み込むモデルは `Tests/Models/` にあります
 - `docs/`: 文書。日本語版は `docs/ja/` にあります
@@ -40,7 +40,7 @@
 - 生成した Lean の定義と、`#saniwa_ir` の JSON を解釈した結果が一致すること。対象はテストモデルと用意した入力です
 - 誤ったモデルに対して、想定したエラーメッセージが出ること
 - 作成元以外ではイベントの値を組み立てられないこと
-- `saniwa.ir` 形式の読み書きと参照の検査ができること
+- `saniwa.ir` 形式の文書を読み書きできること。参照・日付・文字列の値の検査が、想定した問題を報告することも対象です
 - `Saniwa` と `Tests` の定理が、`propext`・`Quot.sound`・`Classical.choice` 以外の公理を使わないこと
 - Lean が想定のバージョンであること
 

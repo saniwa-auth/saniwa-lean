@@ -14,7 +14,7 @@ This page describes the repository layout. It also explains what the build, the 
   - `Emit.lean`, `Emit/`, `Events.lean`, `Obligation.lean`: generation of Lean definitions and proofs of parameter conditions
   - `Prelude.lean`, `Outcome.lean`, `Lemmas.lean`: types that generated definitions use, and lemmas for proofs
   - `Ir.lean`: the output of `#saniwa_ir`
-  - `Ir/`: types, JSON reader and writer, and reference check of the `saniwa.ir` format
+  - `Ir/`: types and JSON reader and writer of the `saniwa.ir` format, and a checker for references, dates and string values
 - `Saniwa.lean`: the root module of the library
 - `Tests.lean`, `Tests/`: tests. `Tests/Models/` holds the models that the tests load.
 - `docs/`: documents. The Japanese versions are in `docs/ja/`.
@@ -40,7 +40,7 @@ This command builds the `Tests` library. The checks run during the build, and th
 - The generated Lean definitions agree with an interpretation of the `#saniwa_ir` JSON, for a test model and prepared inputs.
 - Wrong models produce the expected error messages.
 - An event value cannot be built outside its maker.
-- The `saniwa.ir` format can be read, written and checked for references.
+- Documents in the `saniwa.ir` format can be read and written, and the checker for references, dates and string values reports the expected problems.
 - Theorems in `Saniwa` and `Tests` use no axioms other than `propext`, `Quot.sound` and `Classical.choice`.
 - The Lean version is the expected one.
 
