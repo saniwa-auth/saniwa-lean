@@ -22,6 +22,12 @@ def ofList (items : List α) : Set α := Quotient.mk (sameMembers α) items
 
 instance : Inhabited (Set α) := ⟨ofList []⟩
 
+def map {β : Type} (f : α → β) (s : Set α) : Set β :=
+  Quotient.liftOn s (fun items => ofList (items.map f)) fun a b same =>
+    Quotient.sound (s := sameMembers β) fun y => by
+      simp only [List.mem_map]
+      exact ⟨fun ⟨x, m, e⟩ => ⟨x, (same x).mp m, e⟩, fun ⟨x, m, e⟩ => ⟨x, (same x).mpr m, e⟩⟩
+
 variable [DecidableEq α]
 
 instance : DecidableEq (Set α) :=
@@ -61,6 +67,16 @@ def ofList (entries : List (κ × ν)) : Map κ ν := Quotient.mk (sameLookup κ
 
 instance : Inhabited (Map κ ν) := ⟨ofList []⟩
 
+theorem lookup_mapValues {ν' : Type} [DecidableEq κ] (f : ν → ν') (entries : List (κ × ν))
+    (key : κ) :
+    lookup (entries.map fun entry => (entry.1, f entry.2)) key = (lookup entries key).map f := by
+  simp [lookup, List.find?_map, Function.comp_def]
+
+def mapValues {ν' : Type} (f : ν → ν') (m : Map κ ν) : Map κ ν' :=
+  Quotient.liftOn m (fun entries => ofList (entries.map fun entry => (entry.1, f entry.2)))
+    fun a b same => Quotient.sound (s := sameLookup κ ν') fun key => by
+      rw [lookup_mapValues, lookup_mapValues, same key]
+
 variable [dec : DecidableEq κ]
 
 theorem lookup_isSome (entries : List (κ × ν)) (key : κ) :
@@ -90,6 +106,10 @@ def get? (m : Map κ ν) (key : κ) : Option ν :=
 
 def get! [Inhabited ν] (m : Map κ ν) (key : κ) : ν := (m.get? key).getD default
 
+@[grind →] theorem get!_of_get? [Inhabited ν] {m : Map κ ν} {key : κ} {value : ν}
+    (found : m.get? key = some value) : m.get! key = value := by
+  simp [get!, found]
+
 theorem lookup_put (entries : List (κ × ν)) (key : κ) (value : ν) (other : κ) :
     lookup ((key, value) :: entries.filter (·.1 ≠ key)) other =
       if other = key then some value else lookup entries other := by
@@ -116,6 +136,8 @@ def keys (m : Map κ ν) : Set κ :=
       rw [← lookup_isSome, ← lookup_isSome, same key]
 
 end Map
+
+deriving instance DecidableEq for Except
 
 structure Duration where seconds : Nat deriving DecidableEq, Inhabited
 instance : HAdd Int Duration Int := ⟨fun t d => t + d.seconds⟩

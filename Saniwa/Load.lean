@@ -38,15 +38,33 @@ private def headWords : List String :=
 private def wordsOf (s : String) : List String :=
   (s.splitToList Char.isWhitespace).filter (!·.isEmpty)
 
+private def leadingName (s : String) : Option String :=
+  let chars := s.toList.dropWhile Char.isWhitespace
+  let name := match chars with
+    | '«' :: rest => rest.takeWhile (· != '»')
+    | _ => chars.takeWhile isIdRest
+  if name.isEmpty then none else some (String.ofList name)
+
+private def brokenName (source : String) : Option String :=
+  let text := source.trimAsciiStart.toString
+  let first := (wordsOf text).headD ""
+  let rest := (text.drop first.length).toString
+  if first == "basis" || first == "claim" then none
+  else if first == "on" then (leadingName rest).map fun event => (Deps.Key.handler event).label
+  else if first == "attacker" then
+    leadingName (rest.trimAsciiStart.drop "action".length).toString
+  else leadingName rest
+
 private partial def nextHead (ictx : InputContext) (pos : String.Pos.Raw) : String.Pos.Raw :=
   let p := ictx.fileMap.toPosition pos
   let rec go (line : Nat) : String.Pos.Raw :=
     let start := ictx.fileMap.ofPosition ⟨line, 0⟩
     if start ≥ ictx.endPos then ictx.endPos
     else
-      let word := String.Pos.Raw.extract ictx.inputString start
+      let text := String.Pos.Raw.extract ictx.inputString start
         (ictx.fileMap.ofPosition ⟨line + 1, 0⟩)
-      if headWords.contains (wordsOf word |>.headD "") then start else go (line + 1)
+      let indented := text.toList.head?.any Char.isWhitespace
+      if !indented && headWords.contains (wordsOf text |>.headD "") then start else go (line + 1)
   go (p.line + 1)
 
 private inductive Parsed where
@@ -73,6 +91,10 @@ private def declarations (ictx : InputContext) (pos : String.Pos.Raw) : CommandE
     | .decl d => some d
     | .failed .. => none
   for item in items do
+    if let .failed start .. := item then
+      markUnparsed <| brokenName <|
+        String.Pos.Raw.extract ictx.inputString start (nextHead ictx start)
+  for item in items do
     match item with
     | .decl d =>
       let current := id
@@ -80,9 +102,7 @@ private def declarations (ictx : InputContext) (pos : String.Pos.Raw) : CommandE
       id := id + 1
     | .failed start at_ e =>
       let word := String.Pos.Raw.extract ictx.inputString start (nextHead ictx start)
-      let words := wordsOf word
-      let first := words.headD ""
-      markUnparsed (if first == "basis" || first == "claim" then none else words[1]?)
+      let first := (wordsOf word).headD ""
       if headWords.contains first then errorAt ictx at_ (describe e)
       else
         errorAt ictx start
@@ -94,7 +114,7 @@ elab "load_model " path:str : command => do
   let input ← IO.FS.readFile file
   let ictx := mkInputContext input file
   let (header, state, messages) ← parseHeader ictx
-  withTheReader Command.Context
+  separately <| withTheReader Command.Context
       (fun c => { c with fileName := file, fileMap := ictx.fileMap, cmdPos := 0 }) do
     messages.toList.forM logMessage
     let imports := (nodesOf header.raw (·.getKind == ``Parser.Module.import)).toList

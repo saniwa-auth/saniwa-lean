@@ -23,21 +23,80 @@ inductive Entry where
   | core (d : Core.Decl)
   deriving Inhabited
 
-initialize entryExt : SimplePersistentEnvExtension Entry (List Entry) ←
+structure EventInfo where
+  name : String
+  fields : List (String × Ty)
+  maker : String
+  deriving Inhabited
+
+structure Registry where
+  decls : Array Core.Decl := #[]
+  bases : Std.HashMap String Json := {}
+  requirementIds : Std.HashMap String Nat := {}
+  decisionIds : Std.HashMap String Nat := {}
+  rules : Std.HashMap String Core.RuleDecl := {}
+  transitions : Std.HashMap String Core.TransitionDecl := {}
+  events : Std.HashMap String EventInfo := {}
+  made : Std.HashMap String (Array EventInfo) := {}
+  history : List String := []
+  handled : Std.HashSet String := {}
+  groups : Std.HashMap String (List String) := {}
+  clashes : Array String := #[]
+  deriving Inhabited
+
+namespace Registry
+
+def ids (r : Registry) : IdKind → Std.HashMap String Nat
+  | .requirement => r.requirementIds
+  | .decision => r.decisionIds
+
+private def clash (r : Registry) (message : String) : Registry :=
+  if r.clashes.contains message then r else { r with clashes := r.clashes.push message }
+
+private def addDecl (r : Registry) (d : Core.Decl) : Registry :=
+  let r := { r with decls := r.decls.push d }
+  match d with
+  | .rule rule => { r with rules := r.rules.insertIfNew rule.name rule }
+  | .transition t => { r with transitions := r.transitions.insertIfNew t.name t }
+  | .event name fields maker =>
+    let info : EventInfo := ⟨name, fields, maker⟩
+    { r with
+      events := r.events.insertIfNew name info
+      made := r.made.insert maker ((r.made.getD maker #[]).push info) }
+  | .history events => if r.history.isEmpty then { r with history := events } else r
+  | .on _ event .. => { r with handled := r.handled.insert event }
+  | .group name vars =>
+    if r.groups.contains name then r.clash s!"duplicate group: {name}"
+    else { r with groups := r.groups.insert name vars }
+  | .action _ | .invariant .. | .claim .. => r
+
+def add (r : Registry) : Entry → Registry
+  | .basis id meta_ =>
+    if r.bases.contains id then r.clash s!"duplicate basis: {id}"
+    else { r with bases := r.bases.insert id meta_ }
+  | .knownId .requirement id =>
+    { r with requirementIds := r.requirementIds.insert id (r.requirementIds.getD id 0 + 1) }
+  | .knownId .decision id =>
+    { r with decisionIds := r.decisionIds.insert id (r.decisionIds.getD id 0 + 1) }
+  | .core d => r.addDecl d
+
+end Registry
+
+initialize entryExt : SimplePersistentEnvExtension Entry Registry ←
   registerSimplePersistentEnvExtension {
-    addEntryFn := fun s e => s ++ [e]
-    addImportedFn := fun as => as.foldl (fun s a => s ++ a.toList) []
+    addEntryFn := Registry.add
+    addImportedFn := fun modules => modules.foldl (fun r entries => entries.foldl Registry.add r) {}
   }
 
+def registry (env : Environment) : Registry := entryExt.getState env
+
 def knownIds (env : Environment) (kind : IdKind) : List String :=
-  (entryExt.getState env).filterMap fun
-    | .knownId k id => if k == kind then some id else none
-    | _ => none
+  ((registry env).ids kind).keys
 
 def registerIds (kind : IdKind) (ids : Array Syntax) : CommandElabM Unit := do
   for stx in ids do
     let id := stx[0].getAtomVal
-    if (knownIds (← getEnv) kind).contains id then
+    if ((registry (← getEnv)).ids kind).contains id then
       throwErrorAt stx s!"duplicate {kind.label} ID: {id}"
     modifyEnv fun env => entryExt.addEntry env (.knownId kind id)
 
