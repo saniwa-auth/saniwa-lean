@@ -41,7 +41,7 @@
 - 誤ったモデルに対して、想定したエラーメッセージが出ること
 - 作成元以外ではイベントの値を組み立てられないこと
 - `saniwa.ir` 形式の文書を読み書きできること。参照・日付・文字列の値の検査が、想定した問題を報告することも対象です
-- `Saniwa` と `Tests` の定理が、`propext`・`Quot.sound`・`Classical.choice` 以外の公理を使わないこと
+- 定理が `propext`・`Quot.sound`・`Classical.choice` 以外の公理を使わないこと。対象は、`Tests/Axioms.lean` が直接または間接に import する `Saniwa` と `Tests` のモジュールだけです
 - Lean が想定のバージョンであること
 
 `Tests/Models/` のファイルを変更すると、`Tests` は再ビルドされます。

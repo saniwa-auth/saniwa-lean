@@ -41,7 +41,7 @@ This command builds the `Tests` library. The checks run during the build, and th
 - Wrong models produce the expected error messages.
 - An event value cannot be built outside its maker.
 - Documents in the `saniwa.ir` format can be read and written, and the checker for references, dates and string values reports the expected problems.
-- Theorems in `Saniwa` and `Tests` use no axioms other than `propext`, `Quot.sound` and `Classical.choice`.
+- Theorems use no axioms other than `propext`, `Quot.sound` and `Classical.choice`. This check covers only the `Saniwa` and `Tests` modules that `Tests/Axioms.lean` imports, directly or indirectly.
 - The Lean version is the expected one.
 
 A change to a file in `Tests/Models/` causes `Tests` to be built again.

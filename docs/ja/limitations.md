@@ -29,7 +29,7 @@
 ### 対応していない記述
 
 - `transition` の引数には条件を付けられません。
-- `where` の条件を持つ `rule` は、`action`・`invariant`・`claim` から呼び出せません。
+- `where` の条件を持つ `rule` は、`action`・`invariant`・`claim`・`on` から呼び出せません。
 - 再帰する宣言は記述できません。
 - モデルに書ける `history` の宣言は1つだけです。
 - 値を2つ以上持つコンストラクタは、`match` と `is` で扱えません。
@@ -60,7 +60,7 @@ saniwa-lean は、引用文と原文を自動で照合しません。`verified` 
 - `where` の条件を持つ `rule` と、それを呼び出す `rule`
 - `records` を持つ `rule`
 - 引数・戻り値・式にイベントの型を含む `rule`
-- イベントを適用する `action`。`run` した `transition` での適用も含みます
+- 実行する `transition` がイベントを適用する `action`
 - `records` を持つ `rule` の結果を `match` する `action`。`run` した `transition` 内の `match` も含みます
 - `happened` を使う `invariant`
 - Map のリテラルを使う `rule`・`action`・`invariant`。空の Map を表す `{}` と、`action` が実行する `transition` 内のリテラルも含みます

@@ -25,7 +25,7 @@ A model builds on definitions written in ordinary Lean.
 - `action`: one step of the system. `pick` and `generate` choose an input from a set, and `generate` is for a value that the system creates. `no response` records why the action sends no response. An action does not happen in the same cases as a transition. It also does not happen when the value of a `pick` or `generate` is not in the set.
 - `attacker action`: a step that an attacker can take.
 - `event`: the type of a record of something that happened. `from` names the only rule that can create the event.
-- `on`: how the state changes when an event is applied with `apply`.
+- `on`: how the state changes when an event is applied with `apply`. `apply` is allowed only in a `transition`, and not in the additional updates of `also`.
 - `history`: the event types whose applied events the history keeps.
 - `group`: one name for several state variables. You can use the name in `unchanged`.
 

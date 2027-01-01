@@ -29,7 +29,7 @@ Except when `m[k]` is the whole value of a `let`, as in `let x = m[k]`, reading 
 ### Not supported
 
 - A parameter of a `transition` cannot have a condition.
-- A rule with `where` conditions cannot be called in an `action`, an `invariant` or a `claim`.
+- A rule with `where` conditions cannot be called in an `action`, an `invariant`, a `claim` or an `on` declaration.
 - Declarations cannot be recursive.
 - A model can have only one `history` declaration.
 - `match` and `is` cannot handle a constructor that carries more than one value.
@@ -60,7 +60,7 @@ The command fails for a model with any of the following.
 - A rule with `where` conditions, or a rule that calls such a rule
 - A rule with `records`
 - A rule whose parameters, result or expressions include an event type
-- An action that applies an event, directly or in a transition that it runs
+- An action that runs a transition that applies an event
 - An action that uses `match` on the result of a rule with `records`, directly or in a transition that it runs
 - An invariant that uses `happened`
 - A rule, action or invariant that uses a map literal. This includes `{}` for an empty map, and a literal in a transition that the action runs.
