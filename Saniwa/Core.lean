@@ -100,6 +100,19 @@ inductive Expr where
   | ok (i : Info) (value : Expr)
   | error (i : Info) (failure : Expr)
   | raw (i : Info) (name : String) (target : Option Expr)
+  | int (i : Info) (value : Nat)
+  | le (i : Info) (a b : Expr)
+  | gt (i : Info) (a b : Expr)
+  | ge (i : Info) (a b : Expr)
+  | or (i : Info) (a b : Expr)
+  | forSome (i : Info) (b : Binder) (set body : Expr)
+  | durationLit (i : Info) (seconds : Nat)
+  | seconds (i : Info) (value : Expr)
+  | setLit (i : Info) (items : Array Expr)
+  | mapLit (i : Info) (entries : Array (Expr × Expr))
+  | marked (i : Info) (mark : String) (body : Expr)
+  | isCase (i : Info) (scrutinee : Expr) (ctor : String) (cases : List String) (b : Binder)
+      (body : Expr)
   deriving Inhabited
 
 def Expr.info : Expr → Info
@@ -108,6 +121,8 @@ def Expr.info : Expr → Info
   | .mapPut i .. | .mapKeys i .. | .contains i .. | .not i .. | .and i .. | .implies i ..
   | .eq i .. | .lt i .. | .add i .. | .forAll i .. | .isSome i .. | .ite i .. | .ok i ..
   | .error i .. | .raw i .. => i
+  | .int i .. | .le i .. | .gt i .. | .ge i .. | .or i .. | .forSome i .. | .durationLit i ..
+  | .seconds i .. | .setLit i .. | .mapLit i .. | .marked i .. | .isCase i .. => i
 
 def Expr.ty (e : Expr) : Ty := e.info.ty
 
@@ -142,6 +157,18 @@ def Expr.mapInfo (f : Info → Info) : Expr → Expr
   | .ok i v => .ok (f i) v
   | .error i v => .error (f i) v
   | .raw i n t => .raw (f i) n t
+  | .int i v => .int (f i) v
+  | .le i a b => .le (f i) a b
+  | .gt i a b => .gt (f i) a b
+  | .ge i a b => .ge (f i) a b
+  | .or i a b => .or (f i) a b
+  | .forSome i b s body => .forSome (f i) b s body
+  | .durationLit i v => .durationLit (f i) v
+  | .seconds i v => .seconds (f i) v
+  | .setLit i items => .setLit (f i) items
+  | .mapLit i entries => .mapLit (f i) entries
+  | .marked i m body => .marked (f i) m body
+  | .isCase i s c cs b body => .isCase (f i) s c cs b body
 
 def Expr.parenthesized (outer : Syntax) (e : Expr) : Expr :=
   e.mapInfo fun i => { i with outer }
@@ -157,6 +184,12 @@ def Expr.children : Expr → Array Expr
   | .mapGet _ a b | .contains _ a b | .and _ a b | .implies _ a b | .eq _ a b | .lt _ a b
   | .add _ a b _ | .forAll _ _ a b | .isSome _ a _ b => #[a, b]
   | .mapPut _ a b c | .ite _ a _ b c => #[a, b, c]
+  | .int .. | .durationLit .. => #[]
+  | .seconds _ v | .marked _ _ v => #[v]
+  | .setLit _ items => items
+  | .mapLit _ entries => entries.flatMap fun (k, v) => #[k, v]
+  | .le _ a b | .gt _ a b | .ge _ a b | .or _ a b | .forSome _ _ a b
+  | .isCase _ a _ _ _ b => #[a, b]
 
 partial def Expr.subexprs (e : Expr) : Array Expr :=
   e.children.foldl (init := #[e]) fun found c => found ++ c.subexprs
@@ -169,6 +202,10 @@ inductive Prop' where
   | isError (ref : Syntax) (a : Expr)
   | isDisabled (ref : Syntax) (transition : String) (args : Array Expr)
   | holds (ref : Syntax) (a : Expr)
+  | or (ref : Syntax) (a b : Prop')
+  | le (ref : Syntax) (a b : Expr)
+  | gt (ref : Syntax) (a b : Expr)
+  | ge (ref : Syntax) (a b : Expr)
   deriving Inhabited
 
 def Prop'.exprs : Prop' → Array Expr
@@ -177,12 +214,15 @@ def Prop'.exprs : Prop' → Array Expr
   | .eq _ a b | .lt _ a b => #[a, b]
   | .isError _ a | .holds _ a => #[a]
   | .isDisabled _ _ args => args
+  | .or _ a b => a.exprs ++ b.exprs
+  | .le _ a b | .gt _ a b | .ge _ a b => #[a, b]
 
 def Prop'.disabled : Prop' → List String
   | .not _ a => a.disabled
   | .and _ a b => a.disabled ++ b.disabled
   | .isDisabled _ t _ => [t]
-  | .eq .. | .lt .. | .isError .. | .holds .. => []
+  | .eq .. | .lt .. | .isError .. | .holds .. | .le .. | .gt .. | .ge .. => []
+  | .or _ a b => a.disabled ++ b.disabled
 
 def Prop'.readsState (p : Prop') : Bool :=
   !p.disabled.isEmpty ||

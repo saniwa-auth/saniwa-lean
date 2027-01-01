@@ -1,6 +1,8 @@
 import Lean
 import Saniwa
 import Tests.Axioms
+import Tests.Bases
+import Tests.BuiltinNames
 import Tests.Claims
 import Tests.Errors
 import Tests.Forge
@@ -20,5 +22,7 @@ import Tests.Sources.Migration
 import Tests.Sources.Strength
 import Tests.Sources.Subject
 import Tests.Words
+import Tests.Expressions
+import Tests.Semantics.Expressions
 
 #guard Lean.versionString == "4.37.1"

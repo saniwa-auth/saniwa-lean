@@ -58,6 +58,11 @@ def all (s : Set α) (p : α → Bool) : Bool :=
     rw [Bool.eq_iff_iff, List.all_eq_true, List.all_eq_true]
     exact ⟨fun h x m => h x ((same x).mpr m), fun h x m => h x ((same x).mp m)⟩
 
+def any (s : Set α) (p : α → Bool) : Bool :=
+  Quotient.liftOn s (fun items => items.any p) fun _ _ same => by
+    rw [Bool.eq_iff_iff, List.any_eq_true, List.any_eq_true]
+    exact ⟨fun ⟨x, m, h⟩ => ⟨x, (same x).mp m, h⟩, fun ⟨x, m, h⟩ => ⟨x, (same x).mpr m, h⟩⟩
+
 end Set
 
 namespace Map

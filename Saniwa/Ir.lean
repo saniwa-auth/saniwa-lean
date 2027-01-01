@@ -8,6 +8,7 @@ private def node (kind : String) (fields : List (String × Json)) : Json :=
 
 private def jref (name : String) : Json := node "ref" [("name", name)]
 private def jbool (value : Bool) : Json := node "bool" [("value", value)]
+private def jint (value : Nat) : Json := node "int" [("value", value)]
 private def jnot (a : Json) : Json := node "not" [("operand", a)]
 private def jbinary (op : String) (l r : Json) : Json :=
   node "binary" [("op", op), ("left", l), ("right", r)]
@@ -109,6 +110,31 @@ private partial def expr (reserved : List String) (s : Scope) (e : Core.Expr) : 
   | .ok i value => result "ok" i.ty (go value)
   | .error i failure => result "err" i.ty (go failure)
   | .raw _ name target => (target.map go).getD (jref name)
+  | .int _ value => jint value
+  | .le _ a b => jbinary "le" (go a) (go b)
+  | .gt _ a b => jbinary "gt" (go a) (go b)
+  | .ge _ a b => jbinary "ge" (go a) (go b)
+  | .or _ a b => jbinary "or" (go a) (go b)
+  | .forSome _ b set body =>
+    let (name, inner) := s.bind reserved b
+    node "quantify"
+      [("op", "exists"), ("set", go set), ("param", name), ("body", expr reserved inner body)]
+  | .durationLit _ value =>
+    node "record" [("type", "Duration"), ("fields", Json.arr #[jnamed "seconds" (jint value)])]
+  | .seconds _ value => node "durationSeconds" [("value", go value)]
+  | .setLit i items =>
+    let elem := match i.ty with
+      | .set e => e
+      | t => t
+    node "setLit" [("elem", Core.tyJson elem), ("items", Json.arr (items.map go))]
+  | .mapLit .. => Json.null
+  | .marked _ mark body => withMark (some mark) (go body)
+  | .isCase _ scrutinee ctor cases b body =>
+    let (name, inner) := s.bind reserved b
+    jmatch (go scrutinee) scrutinee.ty <| cases.toArray.map fun c =>
+      if c == ctor then
+        Json.mkObj [("variant", c), ("binder", name), ("body", expr reserved inner body)]
+      else Json.mkObj [("variant", c), ("body", jbool false)]
 where
   result (kind : String) (ty : Ty) (value : Json) : Json :=
     match ty with
@@ -215,14 +241,18 @@ private partial def cases (ctx : Ctx) (hook : Json → Scope → Array Json) (s 
       [("steps", Json.arr (block ctx false hook inner body).steps)]
   match scrutinee.ty with
   | .result _ err =>
-    let failure := fresh (ctx.reserved ++ s.names) "failure"
-    let failed := { s with names := failure :: s.names }
     let isOk (arm : Core.Pattern × Array Core.Stmt) : Bool := arm.1.ctor == "ok"
     let oks := (arms.filter isOk).map fun (p, body) => branch s "Ok" p.binder body
-    let errs := (arms.filter (!isOk ·)).map fun (p, body) => branch failed p.ctor p.binder body
-    jmatch value scrutinee.ty <| oks.push <| Json.mkObj
-      [("variant", "Err"), ("binder", failure),
-        ("steps", Json.arr #[jmatch (jref failure) err errs])]
+    let errs := arms.filter (!isOk ·)
+    if errs.any (·.1.ctor == "error") then
+      jmatch value scrutinee.ty <| oks ++ errs.map fun (p, body) => branch s "Err" p.binder body
+    else
+      let failure := fresh (ctx.reserved ++ s.names) "failure"
+      let failed := { s with names := failure :: s.names }
+      let inner := errs.map fun (p, body) => branch failed p.ctor p.binder body
+      jmatch value scrutinee.ty <| oks.push <| Json.mkObj
+        [("variant", "Err"), ("binder", failure),
+          ("steps", Json.arr #[jmatch (jref failure) err inner])]
   | ty => jmatch value ty (arms.map fun (p, body) => branch s p.ctor p.binder body)
 
 end
@@ -239,16 +269,32 @@ private def ruleBody (reserved : List String) (s : Scope) (d : Core.RuleDecl) : 
       | cond, _ => jif (withMark c.mark (expr reserved s cond)) rest failed
   | .cases _ scrutinee arms =>
     let boolean := d.returns == .bool
-    jmatch (expr reserved s scrutinee) scrutinee.ty <| arms.map fun arm =>
+    let branch (s : Scope) (variant : String) (arm : Core.ValueArm) : Json :=
       let (bound, inner) := match arm.pattern.binder with
         | some b =>
           let (name, inner) := s.bind reserved b
           ([("binder", Json.str name)], inner)
         | none => ([], s)
       let body := expr reserved inner arm.body
-      Json.mkObj <| [("variant", Json.str arm.pattern.ctor)] ++ bound ++
+      Json.mkObj <| [("variant", Json.str variant)] ++ bound ++
         [("body", if boolean then withMark arm.mark body else body)] ++
         (if boolean then [] else (arm.mark.map fun id => ("constraint", reference id)).toList)
+    let value := expr reserved s scrutinee
+    let matched := jmatch value scrutinee.ty
+    match scrutinee.ty with
+    | .result _ err =>
+      let isOk (arm : Core.ValueArm) : Bool := arm.pattern.ctor == "ok"
+      let oks := (arms.filter isOk).map (branch s "Ok")
+      let errs := arms.filter (!isOk ·)
+      if errs.any (·.pattern.ctor == "error") then matched (oks ++ errs.map (branch s "Err"))
+      else
+        let failure := fresh (reserved ++ s.names) "failure"
+        let failed := { s with names := failure :: s.names }
+        matched <| oks.push <| Json.mkObj
+          [("variant", "Err"), ("binder", failure),
+            ("body", jmatch (jref failure) err
+              (errs.map fun arm => branch failed arm.pattern.ctor arm))]
+    | _ => matched (arms.map fun arm => branch s arm.pattern.ctor arm)
 
 private def rule (d : Core.RuleDecl) : Json :=
   let reserved := externs (.rule d)
@@ -285,10 +331,12 @@ private def invariant (stateVars : List String) (name mark : String) (formula : 
     [("name", name), ("constraint", reference mark),
       ("formula", expr (stateVars ++ externs d) {} formula)]
 
+private def usesMapLit (d : Core.Decl) : Bool := d.exprs.any (· matches .mapLit ..)
+
 private def expressibleRule (events guarded : List String) (d : Core.RuleDecl) : Bool :=
   let decl := Core.Decl.rule d
   let types := d.paramTys ++ [d.ok] ++ d.failure.toList ++ decl.exprs.toList.map (·.ty)
-  !d.guarded && d.records.isNone && !decl.calls.any guarded.contains &&
+  !d.guarded && d.records.isNone && !decl.calls.any guarded.contains && !usesMapLit decl &&
     !types.any fun t => (Core.namedIn t).any events.contains
 
 private def expressibleStmt (find : String → Option Core.TransitionDecl) : Core.Stmt → Bool
@@ -299,8 +347,10 @@ private def expressibleStmt (find : String → Option Core.TransitionDecl) : Cor
 
 private def expressibleAction (find : String → Option Core.TransitionDecl)
     (d : Core.ActionDecl) : Bool :=
-  let bodies := #[d.body] ++ (reached find d.body).map (·.body)
-  !d.usesHistory && bodies.all fun body => (Core.Stmt.nested body).all (expressibleStmt find)
+  let run := reached find d.body
+  let bodies := #[d.body] ++ run.map (·.body)
+  !d.usesHistory && !(#[Core.Decl.action d] ++ run.map Core.Decl.transition).any usesMapLit &&
+    bodies.all fun body => (Core.Stmt.nested body).all (expressibleStmt find)
 
 def lower (stateVars : List String) (decls : Array Core.Decl) : Except (List String) Json :=
   let find (name : String) : Option Core.TransitionDecl := decls.findSome? fun
@@ -316,7 +366,9 @@ def lower (stateVars : List String) (decls : Array Core.Decl) : Except (List Str
     | .rule d => if expressibleRule events guarded d then none else some d.name
     | .action d => if expressibleAction find d then none else some d.name
     | .invariant _ name _ formula usesHistory =>
-      if usesHistory || formula.subexprs.any (· matches .happened ..) then some name else none
+      if usesHistory || formula.subexprs.any (fun e => e matches .happened .. | .mapLit ..) then
+        some name
+      else none
     | .source s => some s.label
     | _ => none
   if rejected.isEmpty then
